@@ -546,6 +546,10 @@ function helpPanel() {
         "means answered correctly three times in a row, over about a week of spaced reviews. Learned words return less often.",
       ),
       li("Review due cards", "collects everything that's ready to be reviewed, from any block."),
+      li(
+        "Shuffle and Random mix.",
+        "Shuffle study order introduces new items in random order. Random mix quizzes you on 10 or 20 items drawn from the whole view. Answering correctly early doesn't move an item up the schedule, so practice never inflates what counts as learned.",
+      ),
     ),
     h(
       "div",
@@ -588,6 +592,31 @@ function home() {
   );
 
   const sections = h("div");
+  const allKeys = groups.flatMap((g) => g.keys);
+  if (allKeys.length >= 10) {
+    const noun = type === "kanji" ? "kanji" : type === "kana" ? "kana" : "words";
+    const mix = h("div", { class: "grid" });
+    [10, 20]
+      .filter((n) => n === 10 || allKeys.length >= n)
+      .forEach((n) =>
+        mix.append(
+          h(
+            "button",
+            { class: "tile", onclick: () => session(shuffle(allKeys.slice()).slice(0, n), "Random mix") },
+            h("b", null, "Random " + n),
+            h("small", null, "from all " + allKeys.length),
+          ),
+        ),
+      );
+    sections.append(
+      h(
+        "div",
+        { class: "sec" },
+        h("div", { class: "sh" }, h("h3", null, "Random mix"), h("span", null, "any " + noun + ", any order")),
+        mix,
+      ),
+    );
+  }
   groups.forEach((g) => {
     let gm = 0;
     g.keys.forEach((k) => {
@@ -752,17 +781,34 @@ function home() {
         " total",
     ),
     h(
-      "label",
-      { class: "note rdset" },
-      h("input", {
-        type: "checkbox",
-        checked: S.ui.rd === "always" ? "" : null,
-        onchange: (e) => {
-          S.ui.rd = e.target.checked ? "always" : "auto";
-          save();
-        },
-      }),
-      " Always show readings in quizzes",
+      "div",
+      { class: "optrow" },
+      h(
+        "label",
+        { class: "note rdset" },
+        h("input", {
+          type: "checkbox",
+          checked: S.ui.rd === "always" ? "" : null,
+          onchange: (e) => {
+            S.ui.rd = e.target.checked ? "always" : "auto";
+            save();
+          },
+        }),
+        " Always show readings in quizzes",
+      ),
+      h(
+        "label",
+        { class: "note rdset", title: "Introduce new items in random order instead of list order" },
+        h("input", {
+          type: "checkbox",
+          checked: S.ui.shuffle ? "" : null,
+          onchange: (e) => {
+            S.ui.shuffle = e.target.checked;
+            save();
+          },
+        }),
+        " Shuffle study order",
+      ),
     ),
     nudge
       ? h(
@@ -823,7 +869,7 @@ function studyBlock(ks, title) {
     );
     return;
   }
-  session(q, title);
+  session(S.ui.shuffle ? shuffle(q.slice()) : q, title);
 }
 function startReview() {
   session(shuffle(dueKeys()).slice(0, 40), "Review");
@@ -1121,10 +1167,13 @@ function session(queue, title) {
     st.ok = o === st.ch.correct;
     st.stage = "result";
     const k = st.k,
-      c = S.cards[k] || { b: 0, d: today() };
+      had = S.cards[k],
+      c = had || { b: 0, d: today() };
     if (st.ok) {
-      c.b = Math.min(5, c.b + 1);
-      c.d = today() + INT[c.b];
+      if (!had || had.d <= today()) {
+        c.b = Math.min(5, c.b + 1);
+        c.d = today() + INT[c.b];
+      }
       known++;
       answered++;
     } else {

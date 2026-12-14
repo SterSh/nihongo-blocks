@@ -390,8 +390,14 @@ h1 {
   margin-bottom: 12px;
   background: var(--card);
 }
+.optrow {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 16px;
+  margin-bottom: 12px;
+}
 .rdset {
-  margin: 0 2px 12px;
+  margin: 0 2px 4px;
 }
 .sec {
   margin-bottom: 18px;
