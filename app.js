@@ -31,7 +31,7 @@ const h = (tag, attrs, ...kids) => {
   for (const c of kids.flat()) if (c != null) el.append(c.nodeType ? c : document.createTextNode(c));
   return el;
 };
-const keyOf = (t, d) => (t === "kanji" ? "k|" + d[0] : "v|" + d[0] + "|" + d[1]);
+const keyOf = (t, d) => (t === "kanji" ? "k|" + d[0] : t === "kana" ? (d[3] === "h" ? "hi|" : "ka|") + d[0] : "v|" + d[0] + "|" + d[1]);
 const ITEMS = {};
 for (const t in DATA)
   for (const L in DATA[t])
@@ -97,20 +97,26 @@ const POS_ORDER = [
 const MODES = {
   vocab: [
     ["default", "Kana order"],
-    ["genki", "Genki lesson"],
     ["topic", "Topic"],
     ["pos", "Word type"],
+    ["genki", "Genki"],
   ],
   kanji: [
     ["default", "Most common"],
     ["strokes", "Stroke count"],
   ],
+  kana: [
+    ["default", "By row"],
+    ["kind", "Basic, marks, combos"],
+  ],
 };
+const KANA_SCRIPTS = ["Hiragana", "Katakana"];
 const MODE_NOTE = {
-  genki: "Words from your JLPT list that also appear in Genki, across all levels. Not the full Genki vocab list.",
+  genki: "Textbook order, across all JLPT levels. Only words from your JLPT lists that also appear in Genki, so not the full Genki vocab list.",
   topic: "Topics are sorted automatically by keyword, so a few words will land in the wrong place.",
   pos: "Grouped by part of speech from the JMdict dictionary.",
   strokes: "Fewer strokes first, grouped by stroke count.",
+  kind: "Basic sounds first, then the marked sounds (ga, pa), then combinations (kya, sha).",
 };
 
 function buildGroups(type, lvl, mode) {
@@ -156,6 +162,8 @@ function buildGroups(type, lvl, mode) {
       null,
       (g) => g + (g === 1 ? " stroke" : " strokes"),
     );
+  } else if (type === "kana") {
+    by(cur, (d) => (mode === "kind" ? d[5] : d[4]));
   } else groups.push({ name: lvl + (type === "kanji" ? " kanji" : " vocab"), keys: cur.map((p) => p[0]) });
   return groups;
 }
@@ -559,7 +567,8 @@ function helpPanel() {
 }
 
 function home() {
-  const { type, lvl } = S.ui;
+  const type = S.ui.type;
+  const lvl = type === "kana" ? S.ui.ks || "Hiragana" : S.ui.lvl;
   if (!MODES[type].some((m) => m[0] === S.ui.mode)) S.ui.mode = "default";
   const mode = S.ui.mode;
   const groups = buildGroups(type, lvl, mode);
@@ -655,7 +664,7 @@ function home() {
     h(
       "div",
       { class: "seg" },
-      ["vocab", "kanji"].map((t) =>
+      ["vocab", "kanji", "kana"].map((t) =>
         h(
           "button",
           {
@@ -667,7 +676,7 @@ function home() {
               home();
             },
           },
-          t === "kanji" ? "Kanji" : "Vocab",
+          { vocab: "Vocab", kanji: "Kanji", kana: "Kana" }[t],
         ),
       ),
     ),
@@ -676,13 +685,14 @@ function home() {
       : h(
           "div",
           { class: "seg" },
-          LEVELS.map((l) =>
+          (type === "kana" ? KANA_SCRIPTS : LEVELS).map((l) =>
             h(
               "button",
               {
                 class: l === lvl ? "on" : "",
                 onclick: () => {
-                  S.ui.lvl = l;
+                  if (type === "kana") S.ui.ks = l;
+                  else S.ui.lvl = l;
                   save();
                   home();
                 },
@@ -694,12 +704,14 @@ function home() {
     h("div", { class: "lbl" }, "Group by"),
     h(
       "div",
-      { class: "chips" },
-      MODES[type].map(([id, name]) =>
+      { class: "chips" + (type === "vocab" ? " split" : "") },
+      MODES[type].flatMap(([id, name]) => [
+        id === "genki" ? h("span", { class: "vr", "aria-hidden": "true" }) : null,
         h(
           "button",
           {
-            class: "chip" + (id === mode ? " on" : ""),
+            class: "chip" + (id === "genki" ? " gk" : "") + (id === mode ? " on" : ""),
+            title: id === "genki" ? "Study words in Genki textbook order" : null,
             onclick: () => {
               S.ui.mode = id;
               save();
@@ -708,7 +720,7 @@ function home() {
           },
           name,
         ),
-      ),
+      ]),
     ),
     MODE_NOTE[mode] ? h("div", { class: "note" }, MODE_NOTE[mode]) : null,
     mode === "genki"
@@ -827,6 +839,7 @@ const tokens = (s) =>
       .filter((w) => w.length > 2 && !STOP.has(w)),
   );
 function shortMeaning(it) {
+  if (it.type === "kana") return it.d[1];
   const raw = it.type === "kanji" ? it.d[1] : it.d[2];
   const m =
     raw
@@ -860,6 +873,15 @@ function poolFor(type, pos, lvl) {
     });
   return POOLS[id];
 }
+const CONF = ["ぬめ", "われね", "るろ", "はほ", "いり", "さち", "あお", "まも", "きさ", "シツ", "ソンノ", "クケタ", "ウワフ", "コユ", "ミニ", "ナメ", "スヌ", "チテ", "マム"];
+function lookalikes(it) {
+  const pre = it.d[3] === "h" ? "hi|" : "ka|";
+  return CONF.filter((s) => s.includes(it.d[0]))
+    .flatMap((s) => [...s])
+    .filter((c) => c !== it.d[0])
+    .map((c) => pre + c)
+    .filter((k) => ITEMS[k]);
+}
 function makeChoices(k, dir) {
   const it = item(k),
     pos = it.type === "vocab" ? it.d[3] : "";
@@ -874,7 +896,11 @@ function makeChoices(k, dir) {
   const picks = [mk(it)];
   const seen = new Set([correct]),
     picked = [];
-  for (const pool of [poolFor(it.type, pos, it.lvl), poolFor(it.type, pos, null), poolFor(it.type, "", null)]) {
+  const pools =
+    it.type === "kana"
+      ? [lookalikes(it), poolFor("kana", "", it.lvl)]
+      : [poolFor(it.type, pos, it.lvl), poolFor(it.type, pos, null), poolFor(it.type, "", null)];
+  for (const pool of pools) {
     for (let t = 0; t < 120 && picked.length < 3 && pool.length; t++) {
       const kk = pool[Math.floor(Math.random() * pool.length)];
       if (kk === k) continue;
@@ -937,6 +963,14 @@ function session(queue, title) {
     );
 
   function details(it) {
+    if (it.type === "kana")
+      return h(
+        "div",
+        { class: "fc static" },
+        h("div", { class: "big" }, it.d[0]),
+        h("div", { class: "rd", style: "margin-top:12px" }, it.d[1]),
+        h("div", { class: "mn" }, it.d[2]),
+      );
     const kanji = it.type === "kanji";
     return h(
       "div",
@@ -961,7 +995,7 @@ function session(queue, title) {
       last = li === learn.length - 1;
     mount(
       head("learn " + (li + 1) + "/" + learn.length),
-      h("div", { class: "newtag" }, "New " + (it.type === "kanji" ? "kanji" : "word")),
+      h("div", { class: "newtag" }, "New " + { kanji: "kanji", kana: "kana", vocab: "word" }[it.type]),
       details(it),
       h(
         "div",
@@ -1024,15 +1058,15 @@ function session(queue, title) {
       ? h(
           "div",
           { class: "fc static short" },
-          h("div", { class: "tag" }, "What does this mean?"),
+          h("div", { class: "tag" }, it.type === "kana" ? "What sound is this?" : "What does this mean?"),
           h("div", { class: "big" + (!kanji && it.d[0].length > 4 ? " sm" : "") }, it.d[0]),
           showQ ? h("div", { class: "rd", style: "margin-top:6px" }, it.d[1]) : null,
         )
       : h(
           "div",
           { class: "fc static short" },
-          h("div", { class: "tag" }, "Which " + (kanji ? "kanji" : "word") + " means"),
-          h("div", { class: "mn" }, shortMeaning(it)),
+          h("div", { class: "tag" }, it.type === "kana" ? "Which character is" : "Which " + (kanji ? "kanji" : "word") + " means"),
+          h("div", { class: it.type === "kana" ? "big" : "mn" }, shortMeaning(it)),
         );
     const opts = h(
       "div",

@@ -9,6 +9,7 @@ Progress is stored in your browser on your device. Use the backup panel in the a
 - `styles.css` all styling
 - `app.js` all app logic (screens, quiz, spaced repetition, backup)
 - `data.js` kanji and vocabulary data
+- `kana.js` hiragana and katakana data (basic, dakuten/handakuten and combination sounds)
 - `manifest.json`, `sw.js`, `icon*` installable-app and offline support
 
 ## Data sources and licenses
