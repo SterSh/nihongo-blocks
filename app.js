@@ -72,6 +72,7 @@ function shuffle(a) {
 
 const app = document.getElementById("app");
 const mount = (...n) => {
+  closeSettings();
   app.replaceChildren(...n.flat(Infinity).filter(Boolean));
   window.scrollTo(0, 0);
 };
@@ -223,7 +224,9 @@ function parseBackup(txt) {
   const streak = st && Number.isFinite(st.last) && Number.isFinite(st.n) ? { last: st.last, n: st.n } : null;
   const act = {};
   if (o.data.act && typeof o.data.act === "object")
-    for (const d in o.data.act) if (Number.isFinite(+d) && Number.isFinite(o.data.act[d]) && o.data.act[d] > 0) act[+d] = Math.floor(o.data.act[d]);
+    for (const d in o.data.act)
+      if (Number.isFinite(+d) && Number.isFinite(o.data.act[d]) && o.data.act[d] > 0)
+        act[+d] = Math.floor(o.data.act[d]);
   return {
     cards,
     n,
@@ -619,7 +622,10 @@ function helpPanel() {
         "Browsers and devices don't share.",
         "Safari, Chrome, your phone and your computer each keep their own. On iPhone, the Home Screen app is separate from Safari.",
       ),
-      li("Back up now and then.", "Use Save backup file at the bottom of this page. You can restore it on any device."),
+      li(
+        "Back up now and then.",
+        "Open Settings (the gear at the top) and use Save backup file. You can restore it on any device.",
+      ),
     ),
     h("h3", { style: "margin-top:12px" }, "How learning works"),
     h(
@@ -638,10 +644,7 @@ function helpPanel() {
         "Example sentences.",
         "Most words show a real example sentence on their card, with the word highlighted. Tap Show reading for furigana or Show translation for the English (the reading shows automatically if you tick Always show readings). Sentences come from Tatoeba; tap the small credit to see the original and its author.",
       ),
-      li(
-        "Theme.",
-        "Auto follows your phone's light or dark setting. Light and Dark override it for this app only.",
-      ),
+      li("Theme.", "Auto follows your phone's light or dark setting. Light and Dark override it for this app only."),
       li(
         "Progress.",
         "Shows how many items you've learned in each level, your streak, what's due, and a 28-day calendar of how many answers you gave each day. The calendar starts filling in from the day you update.",
@@ -699,8 +702,7 @@ function searchIndex() {
   SIDX = Object.keys(ITEMS).map((k) => {
     const it = ITEMS[k],
       d = it.d;
-    if (it.type === "vocab")
-      return { k, jp: d[0], rd: normKana(d[1]), en: d[2].toLowerCase(), o: LVORD[it.lvl] * 3 };
+    if (it.type === "vocab") return { k, jp: d[0], rd: normKana(d[1]), en: d[2].toLowerCase(), o: LVORD[it.lvl] * 3 };
     if (it.type === "kanji") {
       const rd = (d[2] + "、" + d[3])
         .split("、")
@@ -762,7 +764,12 @@ function statusOf(k) {
   );
 }
 function topBar(title, onBack) {
-  return h("div", { class: "row" }, h("button", { class: "back", onclick: onBack }, "‹ Back"), h("div", { class: "ttl" }, title));
+  return h(
+    "div",
+    { class: "row" },
+    h("button", { class: "back", onclick: onBack }, "‹ Back"),
+    h("div", { class: "ttl" }, title),
+  );
 }
 function lookup(k) {
   const it = item(k);
@@ -827,7 +834,13 @@ function searchScreen(q0) {
               ),
             );
           })
-        : [h("div", { class: "note", style: "text-align:center" }, inp.value.trim() ? "No matches." : "Type to search all words, kanji and kana.")]),
+        : [
+            h(
+              "div",
+              { class: "note", style: "text-align:center" },
+              inp.value.trim() ? "No matches." : "Type to search all words, kanji and kana.",
+            ),
+          ]),
     );
   };
   inp.addEventListener("input", render);
@@ -864,7 +877,12 @@ function progressScreen() {
       h("span", { class: "pn" }, c.learned + "/" + c.total),
     );
   const sect = (title, type, order) =>
-    h("div", { class: "psec" }, h("h3", null, title), order.filter((l) => cnt[type] && cnt[type][l]).map((l) => bar(l, cnt[type][l])));
+    h(
+      "div",
+      { class: "psec" },
+      h("h3", null, title),
+      order.filter((l) => cnt[type] && cnt[type][l]).map((l) => bar(l, cnt[type][l])),
+    );
   const all = Object.values(cnt)
     .flatMap((g) => Object.values(g))
     .reduce((a, c) => ({ learned: a.learned + c.learned, started: a.started + c.started, total: a.total + c.total }), {
@@ -884,7 +902,10 @@ function progressScreen() {
     const lvl = n === 0 ? 0 : n < 10 ? 1 : n < 25 ? 2 : 3;
     const dt = new Date((t - i) * 864e5 + new Date().getTimezoneOffset() * 6e4);
     cells.push(
-      h("span", { class: "ac a" + lvl, title: dt.toLocaleDateString() + ": " + n + (n === 1 ? " answer" : " answers") }),
+      h("span", {
+        class: "ac a" + lvl,
+        title: dt.toLocaleDateString() + ": " + n + (n === 1 ? " answer" : " answers"),
+      }),
     );
   }
   const stat = (n, l) => h("div", { class: "pst" }, h("b", null, String(n)), h("small", null, l));
@@ -898,11 +919,21 @@ function progressScreen() {
       stat(all.started, "started"),
       stat(dueKeys().length, "due now"),
     ),
-    h("div", { class: "psec" }, h("h3", null, "Last 28 days"), h("div", { class: "acal" }, cells), h("div", { class: "note" }, w7 + " answers in the last 7 days · " + w28 + " in the last 28")),
+    h(
+      "div",
+      { class: "psec" },
+      h("h3", null, "Last 28 days"),
+      h("div", { class: "acal" }, cells),
+      h("div", { class: "note" }, w7 + " answers in the last 7 days · " + w28 + " in the last 28"),
+    ),
     sect("Vocab", "vocab", LEVELS),
     sect("Kanji", "kanji", LEVELS),
     sect("Kana", "kana", ["Hiragana", "Katakana"]),
-    h("div", { class: "note" }, "Learned means box 3 or higher. The lighter part of each bar is started but not learned yet."),
+    h(
+      "div",
+      { class: "note" },
+      "Learned means box 3 or higher. The lighter part of each bar is started but not learned yet.",
+    ),
   );
 }
 
@@ -912,7 +943,132 @@ function applyTheme() {
   else document.documentElement.removeAttribute("data-theme");
 }
 
+let sheetEl = null;
+function closeSettings() {
+  if (!sheetEl) return;
+  sheetEl.remove();
+  sheetEl = null;
+  document.body.classList.remove("noscroll");
+  document.removeEventListener("keydown", sheetKey);
+}
+function sheetKey(e) {
+  if (e.key === "Escape") closeSettings();
+}
+/* Settings pop-up: study options, theme, and the backup / delete area. */
+function openSettings(toBackup) {
+  closeSettings();
+  const body = h("div", { class: "sbody" });
+  const build = () => {
+    body.replaceChildren(
+      h("div", { class: "sgh" }, "Study"),
+      h(
+        "div",
+        { class: "optcol" },
+        h(
+          "label",
+          { class: "note rdset" },
+          h("input", {
+            type: "checkbox",
+            checked: S.ui.rd === "always" ? "" : null,
+            onchange: (e) => {
+              S.ui.rd = e.target.checked ? "always" : "auto";
+              save();
+            },
+          }),
+          " Always show readings in quizzes",
+        ),
+        h(
+          "label",
+          { class: "note rdset", title: "Introduce new items in random order instead of list order" },
+          h("input", {
+            type: "checkbox",
+            checked: S.ui.shuffle ? "" : null,
+            onchange: (e) => {
+              S.ui.shuffle = e.target.checked;
+              save();
+            },
+          }),
+          " Shuffle study order",
+        ),
+        h(
+          "label",
+          { class: "note rdset", title: "Sometimes type the answer for items you've learned (romaji works)" },
+          h("input", {
+            type: "checkbox",
+            checked: S.ui.typed !== false ? "" : null,
+            onchange: (e) => {
+              S.ui.typed = e.target.checked;
+              save();
+            },
+          }),
+          " Typed answers for learned items",
+        ),
+      ),
+      h("div", { class: "sgh" }, "Appearance"),
+      h(
+        "div",
+        { class: "themerow" },
+        h("span", { class: "note", style: "margin:0" }, "Theme"),
+        h(
+          "div",
+          { class: "chips" },
+          [
+            ["auto", "Auto"],
+            ["light", "Light"],
+            ["dark", "Dark"],
+          ].map(([v, l]) =>
+            h(
+              "button",
+              {
+                class: "chip" + ((S.ui.theme || "auto") === v ? " on" : ""),
+                onclick: (e) => {
+                  S.ui.theme = v;
+                  save();
+                  applyTheme();
+                  e.currentTarget.parentNode
+                    .querySelectorAll(".chip")
+                    .forEach((c) => c.classList.toggle("on", c === e.currentTarget));
+                },
+              },
+              l,
+            ),
+          ),
+        ),
+      ),
+      h("div", { class: "sgh" }, "Backup & data"),
+      backupPanel(),
+    );
+  };
+  build();
+  const close = h("button", { class: "sx", "aria-label": "Close", onclick: closeSettings }, "\u00d7");
+  const sheet = h(
+    "div",
+    { class: "sheet", role: "dialog", "aria-label": "Settings" },
+    h("div", { class: "shd" }, h("b", null, "Settings"), close),
+    body,
+  );
+  sheetEl = h(
+    "div",
+    {
+      class: "sheetwrap",
+      onclick: (e) => {
+        if (e.target === sheetEl) closeSettings();
+      },
+    },
+    sheet,
+  );
+  document.body.append(sheetEl);
+  document.body.classList.add("noscroll");
+  document.addEventListener("keydown", sheetKey);
+  if (toBackup) {
+    const el = body.querySelector(".bk");
+    if (el) el.scrollIntoView({ block: "start" });
+  }
+}
+
 function home() {
+  const flash = bkFlash;
+  bkFlash = "";
   const type = S.ui.type;
   const lvl = type === "kana" ? S.ui.ks || "Hiragana" : S.ui.lvl;
   if (!MODES[type].some((m) => m[0] === S.ui.mode)) S.ui.mode = "default";
@@ -1037,6 +1193,11 @@ function home() {
         sn ? sn + "-day streak" : "",
         h(
           "button",
+          { class: "qm gear", "aria-label": "Settings", title: "Settings", onclick: () => openSettings() },
+          "\u2699",
+        ),
+        h(
+          "button",
           {
             class: "qm",
             "aria-label": "How it works",
@@ -1051,6 +1212,7 @@ function home() {
         ),
       ),
     ),
+    flash ? h("div", { class: "flash", role: "status" }, flash) : null,
     S.ui.help !== false ? helpPanel() : null,
     h(
       "div",
@@ -1148,77 +1310,6 @@ function home() {
         total +
         " total",
     ),
-    h(
-      "div",
-      { class: "optrow" },
-      h(
-        "label",
-        { class: "note rdset" },
-        h("input", {
-          type: "checkbox",
-          checked: S.ui.rd === "always" ? "" : null,
-          onchange: (e) => {
-            S.ui.rd = e.target.checked ? "always" : "auto";
-            save();
-          },
-        }),
-        " Always show readings in quizzes",
-      ),
-      h(
-        "label",
-        { class: "note rdset", title: "Introduce new items in random order instead of list order" },
-        h("input", {
-          type: "checkbox",
-          checked: S.ui.shuffle ? "" : null,
-          onchange: (e) => {
-            S.ui.shuffle = e.target.checked;
-            save();
-          },
-        }),
-        " Shuffle study order",
-      ),
-      h(
-        "label",
-        { class: "note rdset", title: "Sometimes type the answer for items you've learned (romaji works)" },
-        h("input", {
-          type: "checkbox",
-          checked: S.ui.typed !== false ? "" : null,
-          onchange: (e) => {
-            S.ui.typed = e.target.checked;
-            save();
-          },
-        }),
-        " Typed answers for learned items",
-      ),
-    ),
-    h(
-      "div",
-      { class: "themerow" },
-      h("span", { class: "note", style: "margin:0" }, "Theme"),
-      h(
-        "div",
-        { class: "chips" },
-        [
-          ["auto", "Auto"],
-          ["light", "Light"],
-          ["dark", "Dark"],
-        ].map(([v, l]) =>
-          h(
-            "button",
-            {
-              class: "chip" + ((S.ui.theme || "auto") === v ? " on" : ""),
-              onclick: () => {
-                S.ui.theme = v;
-                save();
-                applyTheme();
-                home();
-              },
-            },
-            l,
-          ),
-        ),
-      ),
-    ),
     nudge
       ? h(
           "div",
@@ -1236,10 +1327,7 @@ function home() {
             "button",
             {
               class: "chip",
-              onclick: () => {
-                const el = document.querySelector(".bk");
-                if (el) el.scrollIntoView({ behavior: "smooth", block: "center" });
-              },
+              onclick: () => openSettings(true),
             },
             "Back up",
           ),
@@ -1252,7 +1340,6 @@ function home() {
       h("span", null, due ? String(due) : ""),
     ),
     sections,
-    backupPanel(),
     h(
       "footer",
       null,
@@ -1891,7 +1978,9 @@ function session(queue, title) {
         ? h("div", { class: "mn" }, shortMeaning(it))
         : [
             h("div", { class: "big" + (!kanji && it.type !== "kana" && it.d[0].length > 4 ? " sm" : "") }, it.d[0]),
-            sp.kind === "reading" || kanji ? h("div", { class: "mn", style: "margin-top:8px" }, shortMeaning(it)) : null,
+            sp.kind === "reading" || kanji
+              ? h("div", { class: "mn", style: "margin-top:8px" }, shortMeaning(it))
+              : null,
           ],
     );
     if (done) {
@@ -1903,7 +1992,9 @@ function session(queue, title) {
           { class: "tres " + (st.ok ? "ok" : "bad") },
           st.ok ? "Correct" : st.picked == null ? "No answer" : "You typed: " + st.picked,
         ),
-        st.ok ? null : [details(it), h("div", { class: "acts" }, h("button", { class: "yes", onclick: nextAfter }, "Continue"))],
+        st.ok
+          ? null
+          : [details(it), h("div", { class: "acts" }, h("button", { class: "yes", onclick: nextAfter }, "Continue"))],
       );
       return;
     }
