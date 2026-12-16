@@ -31,7 +31,8 @@ const h = (tag, attrs, ...kids) => {
   for (const c of kids.flat()) if (c != null) el.append(c.nodeType ? c : document.createTextNode(c));
   return el;
 };
-const keyOf = (t, d) => (t === "kanji" ? "k|" + d[0] : t === "kana" ? (d[3] === "h" ? "hi|" : "ka|") + d[0] : "v|" + d[0] + "|" + d[1]);
+const keyOf = (t, d) =>
+  t === "kanji" ? "k|" + d[0] : t === "kana" ? (d[3] === "h" ? "hi|" : "ka|") + d[0] : "v|" + d[0] + "|" + d[1];
 const ITEMS = {};
 for (const t in DATA)
   for (const L in DATA[t])
@@ -112,7 +113,8 @@ const MODES = {
 };
 const KANA_SCRIPTS = ["Hiragana", "Katakana"];
 const MODE_NOTE = {
-  genki: "Textbook order, across all JLPT levels. Only words from your JLPT lists that also appear in Genki, so not the full Genki vocab list.",
+  genki:
+    "Textbook order, across all JLPT levels. Only words from your JLPT lists that also appear in Genki, so not the full Genki vocab list.",
   topic: "Topics are sorted automatically by keyword, so a few words will land in the wrong place.",
   pos: "Grouped by part of speech from the JMdict dictionary.",
   strokes: "Fewer strokes first, grouped by stroke count.",
@@ -204,6 +206,7 @@ function parseBackup(txt) {
     const c = o.data.cards[k];
     if (ITEMS[k] && c && Number.isFinite(c.b) && Number.isFinite(c.d)) {
       cards[k] = { b: Math.max(0, Math.min(5, Math.floor(c.b))), d: Math.floor(c.d) };
+      if (Number.isFinite(c.m) && c.m > 0) cards[k].m = Math.min(99, Math.floor(c.m));
       n++;
     } else skipped++;
   }
@@ -227,7 +230,9 @@ function applyBackup(b, mode) {
     for (const k in b.cards) {
       const cur = S.cards[k],
         inc = b.cards[k];
+      const m = Math.max(cur ? cur.m || 0 : 0, inc.m || 0);
       if (!cur || inc.b > cur.b || (inc.b === cur.b && inc.d > cur.d)) S.cards[k] = inc;
+      if (m) S.cards[k].m = m;
     }
     if (b.streak && b.streak.last > S.streak.last) S.streak = b.streak;
   }
@@ -521,54 +526,54 @@ function backupPanel() {
           "div",
           { class: "delsep" },
           h("div", { class: "dzh" }, "Danger zone"),
-        confirmDel
-          ? h(
-              "div",
-              { class: "danger" },
-              h("b", null, "Delete everything?"),
-              h(
+          confirmDel
+            ? h(
                 "div",
-                { style: "margin:6px 0 0" },
-                "This permanently erases all your progress (" +
-                  count() +
-                  " words), your streak and your settings from this browser. It can't be undone unless you have a backup file. Last backup: " +
-                  fmt(S.lastBackup) +
-                  ".",
-              ),
-              h(
+                { class: "danger" },
+                h("b", null, "Delete everything?"),
+                h(
+                  "div",
+                  { style: "margin:6px 0 0" },
+                  "This permanently erases all your progress (" +
+                    count() +
+                    " words), your streak and your settings from this browser. It can't be undone unless you have a backup file. Last backup: " +
+                    fmt(S.lastBackup) +
+                    ".",
+                ),
+                h(
+                  "div",
+                  { class: "chips", style: "margin:10px 0 0" },
+                  h("button", { class: "chip", onclick: doDownload }, "Save backup first"),
+                  h("button", { class: "chip dng", onclick: doDelete }, "Yes, delete everything"),
+                  h(
+                    "button",
+                    {
+                      class: "chip",
+                      onclick: () => {
+                        confirmDel = false;
+                        render();
+                      },
+                    },
+                    "Cancel",
+                  ),
+                ),
+              )
+            : h(
                 "div",
-                { class: "chips", style: "margin:10px 0 0" },
-                h("button", { class: "chip", onclick: doDownload }, "Save backup first"),
-                h("button", { class: "chip dng", onclick: doDelete }, "Yes, delete everything"),
+                { class: "note" },
                 h(
                   "button",
                   {
-                    class: "chip",
+                    class: "linkbtn",
                     onclick: () => {
-                      confirmDel = false;
+                      confirmDel = true;
+                      msg = "";
                       render();
                     },
                   },
-                  "Cancel",
+                  "Delete all my data…",
                 ),
               ),
-            )
-          : h(
-              "div",
-              { class: "note" },
-              h(
-                "button",
-                {
-                  class: "linkbtn",
-                  onclick: () => {
-                    confirmDel = true;
-                    msg = "";
-                    render();
-                  },
-                },
-                "Delete all my data…",
-              ),
-            ),
         ),
       ].filter(Boolean),
     );
@@ -613,6 +618,10 @@ function helpPanel() {
         "means answered correctly three times in a row, over about a week of spaced reviews. Learned words return less often.",
       ),
       li("Review due cards", "collects everything that's ready to be reviewed, from any block."),
+      li(
+        "Trouble words.",
+        "Shows up once you've missed the same item twice without learning it yet. It collects up to 20 of your most-missed and clears each one automatically once you've learned it.",
+      ),
       li(
         "Shuffle and Random mix.",
         "Shuffle study order introduces new items in random order. Random mix quizzes you on 10 or 20 items drawn from the whole view. Answering correctly early doesn't move an item up the schedule, so practice never inflates what counts as learned.",
@@ -660,6 +669,26 @@ function home() {
 
   const sections = h("div");
   const allKeys = groups.flatMap((g) => g.keys);
+  const trouble = troubleKeys(type);
+  if (trouble.length) {
+    sections.append(
+      h(
+        "div",
+        { class: "sec" },
+        h("div", { class: "sh" }, h("h3", null, "Trouble words"), h("span", null, "your most-missed")),
+        h(
+          "div",
+          { class: "grid" },
+          h(
+            "button",
+            { class: "tile", onclick: () => session(shuffle(trouble.slice()), "Trouble words") },
+            h("b", null, "Practice " + trouble.length),
+            h("small", null, "missed 2+ times, not learned yet"),
+          ),
+        ),
+      ),
+    );
+  }
   if (allKeys.length >= 10) {
     const noun = type === "kanji" ? "kanji" : type === "kana" ? "kana" : "words";
     const mix = h("div", { class: "grid" });
@@ -938,6 +967,13 @@ function studyBlock(ks, title) {
   }
   session(S.ui.shuffle ? shuffle(q.slice()) : q, title);
 }
+/* "Trouble words": missed at least twice and not yet learned (box < 3). Graduates on its own once you learn it. */
+function troubleKeys(type) {
+  return Object.keys(S.cards)
+    .filter((k) => ITEMS[k] && ITEMS[k].type === type && (S.cards[k].m || 0) >= 2 && !mastered(S.cards[k]))
+    .sort((a, b) => S.cards[b].m - S.cards[a].m)
+    .slice(0, 20);
+}
 function startReview() {
   session(shuffle(dueKeys()).slice(0, 40), "Review");
 }
@@ -986,7 +1022,27 @@ function poolFor(type, pos, lvl) {
     });
   return POOLS[id];
 }
-const CONF = ["ぬめ", "われね", "るろ", "はほ", "いり", "さち", "あお", "まも", "きさ", "シツ", "ソンノ", "クケタ", "ウワフ", "コユ", "ミニ", "ナメ", "スヌ", "チテ", "マム"];
+const CONF = [
+  "ぬめ",
+  "われね",
+  "るろ",
+  "はほ",
+  "いり",
+  "さち",
+  "あお",
+  "まも",
+  "きさ",
+  "シツ",
+  "ソンノ",
+  "クケタ",
+  "ウワフ",
+  "コユ",
+  "ミニ",
+  "ナメ",
+  "スヌ",
+  "チテ",
+  "マム",
+];
 function lookalikes(it) {
   const pre = it.d[3] === "h" ? "hi|" : "ka|";
   return CONF.filter((s) => s.includes(it.d[0]))
@@ -1178,7 +1234,11 @@ function session(queue, title) {
       : h(
           "div",
           { class: "fc static short" },
-          h("div", { class: "tag" }, it.type === "kana" ? "Which character is" : "Which " + (kanji ? "kanji" : "word") + " means"),
+          h(
+            "div",
+            { class: "tag" },
+            it.type === "kana" ? "Which character is" : "Which " + (kanji ? "kanji" : "word") + " means",
+          ),
           h("div", { class: it.type === "kana" ? "big" : "mn" }, shortMeaning(it)),
         );
     const opts = h(
@@ -1246,6 +1306,7 @@ function session(queue, title) {
     } else {
       c.b = 0;
       c.d = today();
+      c.m = Math.min(99, (c.m || 0) + 1);
       again++;
     }
     S.cards[k] = c;
