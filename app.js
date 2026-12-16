@@ -271,6 +271,10 @@ function bkHelp() {
         "Asks the browser not to clear this app's data when space runs low. It helps, but browsers can still say no and you can still wipe it yourself by clearing site data. Treat it as a bonus and rely on backups.",
       ),
       li(
+        "Delete all my data.",
+        "Erases your progress, streak and settings from this browser and starts fresh. You'll be asked to confirm, and you can save a backup first. It can't be undone without a backup.",
+      ),
+      li(
         "What's included.",
         "Only your progress and settings. The word lists are part of the app, so backups stay tiny.",
       ),
@@ -285,7 +289,8 @@ function backupPanel() {
     pending = null,
     showText = null,
     pstate = "…",
-    help = false;
+    help = false,
+    confirmDel = false;
   bkFlash = "";
   const stamp = () => new Date().toISOString().slice(0, 10);
   const fmt = (t) => (t ? new Date(t).toLocaleDateString() : "never");
@@ -354,6 +359,15 @@ function backupPanel() {
     };
     r.readAsText(f);
     e.target.value = "";
+  }
+  function doDelete() {
+    try {
+      localStorage.removeItem(SKEY);
+    } catch (e) {}
+    S = { cards: {}, streak: { last: 0, n: 0 }, ui: { type: "vocab", lvl: "N5" } };
+    bkFlash = "All your data was deleted from this browser.";
+    home();
+    window.scrollTo(0, 0);
   }
   async function doPersist() {
     const ok = await askPersist();
@@ -502,6 +516,59 @@ function backupPanel() {
           pstate === "off"
             ? h("button", { class: "chip", style: "margin-left:8px", onclick: doPersist }, "Request")
             : null,
+        ),
+        h(
+          "div",
+          { class: "delsep" },
+          h("div", { class: "dzh" }, "Danger zone"),
+        confirmDel
+          ? h(
+              "div",
+              { class: "danger" },
+              h("b", null, "Delete everything?"),
+              h(
+                "div",
+                { style: "margin:6px 0 0" },
+                "This permanently erases all your progress (" +
+                  count() +
+                  " words), your streak and your settings from this browser. It can't be undone unless you have a backup file. Last backup: " +
+                  fmt(S.lastBackup) +
+                  ".",
+              ),
+              h(
+                "div",
+                { class: "chips", style: "margin:10px 0 0" },
+                h("button", { class: "chip", onclick: doDownload }, "Save backup first"),
+                h("button", { class: "chip dng", onclick: doDelete }, "Yes, delete everything"),
+                h(
+                  "button",
+                  {
+                    class: "chip",
+                    onclick: () => {
+                      confirmDel = false;
+                      render();
+                    },
+                  },
+                  "Cancel",
+                ),
+              ),
+            )
+          : h(
+              "div",
+              { class: "note" },
+              h(
+                "button",
+                {
+                  class: "linkbtn",
+                  onclick: () => {
+                    confirmDel = true;
+                    msg = "";
+                    render();
+                  },
+                },
+                "Delete all my data…",
+              ),
+            ),
         ),
       ].filter(Boolean),
     );

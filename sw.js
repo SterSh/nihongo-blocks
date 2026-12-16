@@ -1,4 +1,4 @@
-const CACHE = "nihongo-blocks-v19";
+const CACHE = "nihongo-blocks-v20";
 const FILES = [
   "./",
   "index.html",
