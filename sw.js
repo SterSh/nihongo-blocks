@@ -1,4 +1,8 @@
-const CACHE = "nihongo-blocks-v26";
+/* Nihongo Blocks service worker: network-first, so updates show up without bumping a version.
+   Online: every file is fetched fresh (bypassing the browser's HTTP cache) and the copy is saved.
+   Offline or slow (over 4 s): the saved copy is used, so the app still opens anywhere.
+   CACHE only needs a new number to purge copies of files that were removed. */
+const CACHE = "nihongo-blocks-v27";
 const FILES = [
   "./",
   "index.html",
@@ -12,14 +16,17 @@ const FILES = [
   "icon-192.png",
   "icon-512.png",
 ];
+const SLOW_MS = 4000;
+
 self.addEventListener("install", (e) => {
   e.waitUntil(
     caches
       .open(CACHE)
-      .then((c) => c.addAll(FILES))
+      .then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: "reload" }))))
       .then(() => self.skipWaiting()),
   );
 });
+
 self.addEventListener("activate", (e) => {
   e.waitUntil(
     caches
@@ -28,7 +35,41 @@ self.addEventListener("activate", (e) => {
       .then(() => self.clients.claim()),
   );
 });
+
 self.addEventListener("fetch", (e) => {
-  if (e.request.method !== "GET") return;
-  e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request)));
+  const req = e.request;
+  if (req.method !== "GET" || new URL(req.url).origin !== self.location.origin) return;
+  e.respondWith(networkFirst(req));
 });
+
+async function fromCache(req) {
+  const hit = await caches.match(req, { ignoreSearch: true });
+  if (hit) return hit;
+  if (req.mode === "navigate") {
+    const page = (await caches.match("index.html")) || (await caches.match("./"));
+    if (page) return page;
+  }
+  return Response.error();
+}
+
+async function networkFirst(req) {
+  /* keep fetching in the background even if we give up waiting, so the saved copy still gets refreshed */
+  const net = fetch(req, { cache: "no-cache" }).then(async (res) => {
+    if (res && res.ok) {
+      const c = await caches.open(CACHE);
+      await c.put(req, res.clone());
+    }
+    return res;
+  });
+  net.catch(() => {});
+  try {
+    const res = await Promise.race([
+      net,
+      new Promise((_, rej) => setTimeout(() => rej(new Error("slow")), SLOW_MS)),
+    ]);
+    if (res.ok || res.status === 304) return res;
+    return (await caches.match(req, { ignoreSearch: true })) || res;
+  } catch (err) {
+    return fromCache(req);
+  }
+}

@@ -48,6 +48,10 @@ function streakNow() {
 }
 function bumpStreak() {
   const t = today();
+  /* daily answer count for the Progress calendar; keep about 4 months */
+  S.act = S.act || {};
+  S.act[t] = (S.act[t] || 0) + 1;
+  for (const d in S.act) if (+d < t - 120) delete S.act[d];
   if (S.streak.last === t) return;
   S.streak.n = S.streak.last === t - 1 ? S.streak.n + 1 : 1;
   S.streak.last = t;
@@ -83,6 +87,11 @@ const TOPIC_ORDER = [
   "School & work",
   "Nature, weather & animals",
   "Clothing & things",
+  "Money & business",
+  "Society & government",
+  "Communication & language",
+  "Feelings & mind",
+  "Actions & movement",
   "Everyday words & other",
 ];
 const POS_ORDER = [
@@ -188,7 +197,7 @@ const exportObj = () => ({
   app: "nihongo-blocks",
   v: 1,
   exported: new Date().toISOString(),
-  data: { cards: S.cards, streak: S.streak, ui: { rd: S.ui.rd || "auto" } },
+  data: { cards: S.cards, streak: S.streak, act: S.act || {}, ui: { rd: S.ui.rd || "auto" } },
 });
 function parseBackup(txt) {
   let o;
@@ -212,11 +221,15 @@ function parseBackup(txt) {
   }
   const st = o.data.streak;
   const streak = st && Number.isFinite(st.last) && Number.isFinite(st.n) ? { last: st.last, n: st.n } : null;
+  const act = {};
+  if (o.data.act && typeof o.data.act === "object")
+    for (const d in o.data.act) if (Number.isFinite(+d) && Number.isFinite(o.data.act[d]) && o.data.act[d] > 0) act[+d] = Math.floor(o.data.act[d]);
   return {
     cards,
     n,
     skipped,
     streak,
+    act,
     rd: o.data.ui && o.data.ui.rd === "always" ? "always" : "auto",
     exported: o.exported,
   };
@@ -225,6 +238,7 @@ function applyBackup(b, mode) {
   if (mode === "replace") {
     S.cards = b.cards;
     if (b.streak) S.streak = b.streak;
+    S.act = b.act;
     S.ui.rd = b.rd;
   } else {
     for (const k in b.cards) {
@@ -235,6 +249,8 @@ function applyBackup(b, mode) {
       if (m) S.cards[k].m = m;
     }
     if (b.streak && b.streak.last > S.streak.last) S.streak = b.streak;
+    S.act = S.act || {};
+    for (const d in b.act) S.act[d] = Math.max(S.act[d] || 0, b.act[d]);
   }
   save();
 }
@@ -281,7 +297,7 @@ function bkHelp() {
       ),
       li(
         "What's included.",
-        "Only your progress and settings. The word lists are part of the app, so backups stay tiny.",
+        "Only your progress, streak, daily activity and settings. The word lists are part of the app, so backups stay tiny.",
       ),
       li("A good habit.", "Save a backup after a big study session or about once a week."),
     ),
@@ -623,6 +639,22 @@ function helpPanel() {
         "Most words show a real example sentence on their card, with the word highlighted. Tap Show reading for furigana or Show translation for the English (the reading shows automatically if you tick Always show readings). Sentences come from Tatoeba; tap the small credit to see the original and its author.",
       ),
       li(
+        "Theme.",
+        "Auto follows your phone's light or dark setting. Light and Dark override it for this app only.",
+      ),
+      li(
+        "Progress.",
+        "Shows how many items you've learned in each level, your streak, what's due, and a 28-day calendar of how many answers you gave each day. The calendar starts filling in from the day you update.",
+      ),
+      li(
+        "Search.",
+        "Finds any word, kanji or kana by kana, romaji, kanji or an English word. Tap a result to see its full card and how well you know it, then practice it or mark it as known.",
+      ),
+      li(
+        "I already know this.",
+        "On a new-item card, this counts the item as learned straight away and brings it back for review in a week. It's still quizzed once in the current set, so a wrong answer sends it back to the start.",
+      ),
+      li(
         "Kanji and word links.",
         "A word's card shows each kanji in it: a ✓ means you've learned that kanji, solid means you're learning it, and faded means you haven't started it. A kanji's card lists a few words that use it, easiest first.",
       ),
@@ -656,6 +688,228 @@ function helpPanel() {
       ),
     ),
   );
+}
+
+/* ---- search and lookup ---- */
+let SIDX = null,
+  LASTQ = "";
+const LVORD = { N5: 0, N4: 1, N3: 2, N2: 3, N1: 4, Hiragana: 5, Katakana: 6 };
+function searchIndex() {
+  if (SIDX) return SIDX;
+  SIDX = Object.keys(ITEMS).map((k) => {
+    const it = ITEMS[k],
+      d = it.d;
+    if (it.type === "vocab")
+      return { k, jp: d[0], rd: normKana(d[1]), en: d[2].toLowerCase(), o: LVORD[it.lvl] * 3 };
+    if (it.type === "kanji") {
+      const rd = (d[2] + "、" + d[3])
+        .split("、")
+        .map((r) => normKana(r.replace(/[-.]/g, "")))
+        .filter(Boolean);
+      return { k, jp: d[0], rds: rd, en: d[1].toLowerCase(), o: LVORD[it.lvl] * 3 + 1 };
+    }
+    return { k, jp: d[0], rd: "", en: (d[1] + " " + d[2]).toLowerCase(), o: 20 + LVORD[it.lvl] };
+  });
+  SIDX.forEach((r) => (r.et = r.en.split(/[^a-z]+/).filter(Boolean)));
+  return SIDX;
+}
+function searchItems(q) {
+  q = q.trim();
+  if (!q) return [];
+  const ascii = /^[\x20-\x7e]+$/.test(q),
+    ql = q.toLowerCase(),
+    qk = normKana(ascii ? toKana(q, true) : q);
+  const kanjiIn = ascii ? [] : [...new Set(q.match(KRX) || [])];
+  const res = [];
+  for (const r of searchIndex()) {
+    let sc = 0;
+    const it = ITEMS[r.k];
+    if (!ascii) {
+      if (r.jp === q) sc = 100;
+      else if (r.rd === qk || (r.rds && r.rds.includes(qk))) sc = 95;
+      else if (it.type === "kanji" && kanjiIn.includes(r.jp)) sc = 90;
+      else if (r.jp.startsWith(q)) sc = 80;
+      else if (r.rd && r.rd.startsWith(qk)) sc = 75;
+      else if (r.jp.includes(q)) sc = 60;
+      else if (r.rd && qk.length >= 2 && r.rd.includes(qk)) sc = 50;
+      else if (kanjiIn.length && it.type === "vocab" && kanjiIn.every((c) => r.jp.includes(c))) sc = 55;
+    } else {
+      if (qk && /[ぁ-ん]/.test(qk)) {
+        if (r.rd === qk || (r.rds && r.rds.includes(qk))) sc = 85;
+        else if (r.rd && r.rd.startsWith(qk) && qk.length >= 2) sc = 65;
+      }
+      if (r.et.includes(ql)) sc = Math.max(sc, 70);
+      else if (ql.length >= 3 && r.et.some((w) => w.startsWith(ql))) sc = Math.max(sc, 50);
+      else if (ql.length >= 4 && r.en.includes(ql)) sc = Math.max(sc, 30);
+      if (it.type === "kana" && r.en.split(" ")[0] === ql) sc = Math.max(sc, 85);
+    }
+    if (sc) res.push([sc * 100 - r.o, r.k]);
+  }
+  res.sort((a, b) => b[0] - a[0]);
+  return res.slice(0, 40).map((x) => x[1]);
+}
+function statusOf(k) {
+  const c = S.cards[k];
+  if (!c) return "Not started";
+  const dd = c.d - today();
+  return (
+    (mastered(c) ? "Learned" : "Learning") +
+    " · box " +
+    c.b +
+    " of 5 · " +
+    (dd <= 0 ? "due now" : "next review in " + dd + (dd === 1 ? " day" : " days")) +
+    (c.m ? " · missed " + c.m + "×" : "")
+  );
+}
+function topBar(title, onBack) {
+  return h("div", { class: "row" }, h("button", { class: "back", onclick: onBack }, "‹ Back"), h("div", { class: "ttl" }, title));
+}
+function lookup(k) {
+  const it = item(k);
+  mount(
+    topBar("Lookup", () => searchScreen(LASTQ)),
+    details(it),
+    h("div", { class: "note", style: "text-align:center" }, it.lvl + " · " + statusOf(k)),
+    h(
+      "div",
+      { class: "acts" },
+      h("button", { class: "yes", onclick: () => session([k], "Lookup") }, "Practice this"),
+      S.cards[k]
+        ? null
+        : h(
+            "button",
+            {
+              onclick: () => {
+                S.cards[k] = { b: 3, d: today() + 7 };
+                save();
+                lookup(k);
+              },
+            },
+            "I already know this",
+          ),
+    ),
+  );
+}
+function searchScreen(q0) {
+  const inp = h("input", {
+    class: "tin sin",
+    type: "search",
+    placeholder: "Search: kana, romaji, kanji or English",
+    autocomplete: "off",
+    autocapitalize: "off",
+    autocorrect: "off",
+    spellcheck: "false",
+    "aria-label": "Search words and kanji",
+  });
+  inp.value = q0 || "";
+  const out = h("div", { class: "sres" });
+  const render = () => {
+    LASTQ = inp.value;
+    const ks = searchItems(inp.value);
+    out.replaceChildren(
+      ...(ks.length
+        ? ks.map((k) => {
+            const it = ITEMS[k],
+              d = it.d;
+            const main = d[0],
+              sub = it.type === "vocab" ? (d[1] !== d[0] ? d[1] : "") : it.type === "kanji" ? d[2] : d[1];
+            const mean = it.type === "vocab" ? shortMeaning(it) : it.type === "kanji" ? d[1].split(",")[0] : d[2];
+            return h(
+              "button",
+              { class: "srow", onclick: () => lookup(k) },
+              h("b", null, main),
+              sub ? h("span", { class: "srd" }, sub) : null,
+              h("span", { class: "smn" }, mean),
+              h(
+                "small",
+                { class: S.cards[k] ? (mastered(S.cards[k]) ? "sd on" : "sd mid") : "sd" },
+                it.type === "vocab" ? it.lvl : it.type === "kanji" ? it.lvl + " kanji" : it.lvl,
+              ),
+            );
+          })
+        : [h("div", { class: "note", style: "text-align:center" }, inp.value.trim() ? "No matches." : "Type to search all words, kanji and kana.")]),
+    );
+  };
+  inp.addEventListener("input", render);
+  mount(topBar("Search", home), h("div", { style: "margin:10px 0" }, inp), out);
+  render();
+  inp.focus();
+}
+
+/* ---- progress overview ---- */
+function progressScreen() {
+  const cnt = {};
+  for (const k in ITEMS) {
+    const it = ITEMS[k],
+      g = (cnt[it.type] = cnt[it.type] || {}),
+      c = (g[it.lvl] = g[it.lvl] || { total: 0, started: 0, learned: 0 });
+    c.total++;
+    const card = S.cards[k];
+    if (card) {
+      c.started++;
+      if (mastered(card)) c.learned++;
+    }
+  }
+  const bar = (label, c) =>
+    h(
+      "div",
+      { class: "prow" },
+      h("span", { class: "pl" }, label),
+      h(
+        "div",
+        { class: "pbar", title: c.learned + " learned, " + c.started + " started, of " + c.total },
+        h("i", { class: "pl1", style: "width:" + (100 * c.learned) / c.total + "%" }),
+        h("i", { class: "pl2", style: "width:" + (100 * (c.started - c.learned)) / c.total + "%" }),
+      ),
+      h("span", { class: "pn" }, c.learned + "/" + c.total),
+    );
+  const sect = (title, type, order) =>
+    h("div", { class: "psec" }, h("h3", null, title), order.filter((l) => cnt[type] && cnt[type][l]).map((l) => bar(l, cnt[type][l])));
+  const all = Object.values(cnt)
+    .flatMap((g) => Object.values(g))
+    .reduce((a, c) => ({ learned: a.learned + c.learned, started: a.started + c.started, total: a.total + c.total }), {
+      learned: 0,
+      started: 0,
+      total: 0,
+    });
+  const t = today(),
+    act = S.act || {};
+  const cells = [];
+  let w7 = 0,
+    w28 = 0;
+  for (let i = 27; i >= 0; i--) {
+    const n = act[t - i] || 0;
+    w28 += n;
+    if (i < 7) w7 += n;
+    const lvl = n === 0 ? 0 : n < 10 ? 1 : n < 25 ? 2 : 3;
+    const dt = new Date((t - i) * 864e5 + new Date().getTimezoneOffset() * 6e4);
+    cells.push(
+      h("span", { class: "ac a" + lvl, title: dt.toLocaleDateString() + ": " + n + (n === 1 ? " answer" : " answers") }),
+    );
+  }
+  const stat = (n, l) => h("div", { class: "pst" }, h("b", null, String(n)), h("small", null, l));
+  mount(
+    topBar("Progress", home),
+    h(
+      "div",
+      { class: "pgrid" },
+      stat(streakNow(), "day streak"),
+      stat(all.learned, "learned"),
+      stat(all.started, "started"),
+      stat(dueKeys().length, "due now"),
+    ),
+    h("div", { class: "psec" }, h("h3", null, "Last 28 days"), h("div", { class: "acal" }, cells), h("div", { class: "note" }, w7 + " answers in the last 7 days · " + w28 + " in the last 28")),
+    sect("Vocab", "vocab", LEVELS),
+    sect("Kanji", "kanji", LEVELS),
+    sect("Kana", "kana", ["Hiragana", "Katakana"]),
+    h("div", { class: "note" }, "Learned means box 3 or higher. The lighter part of each bar is started but not learned yet."),
+  );
+}
+
+function applyTheme() {
+  const t = S.ui.theme;
+  if (t === "light" || t === "dark") document.documentElement.setAttribute("data-theme", t);
+  else document.documentElement.removeAttribute("data-theme");
 }
 
 function home() {
@@ -800,6 +1054,12 @@ function home() {
     S.ui.help !== false ? helpPanel() : null,
     h(
       "div",
+      { class: "chips tools" },
+      h("button", { class: "chip", onclick: () => searchScreen(LASTQ) }, "Search"),
+      h("button", { class: "chip", onclick: progressScreen }, "Progress"),
+    ),
+    h(
+      "div",
       { class: "seg" },
       ["vocab", "kanji", "kana"].map((t) =>
         h(
@@ -929,6 +1189,34 @@ function home() {
           },
         }),
         " Typed answers for learned items",
+      ),
+    ),
+    h(
+      "div",
+      { class: "themerow" },
+      h("span", { class: "note", style: "margin:0" }, "Theme"),
+      h(
+        "div",
+        { class: "chips" },
+        [
+          ["auto", "Auto"],
+          ["light", "Light"],
+          ["dark", "Dark"],
+        ].map(([v, l]) =>
+          h(
+            "button",
+            {
+              class: "chip" + ((S.ui.theme || "auto") === v ? " on" : ""),
+              onclick: () => {
+                S.ui.theme = v;
+                save();
+                applyTheme();
+                home();
+              },
+            },
+            l,
+          ),
+        ),
       ),
     ),
     nudge
@@ -1437,6 +1725,36 @@ function makeChoices(k, dir) {
 }
 
 const SET = 5;
+function details(it) {
+  if (it.type === "kana")
+    return h(
+      "div",
+      { class: "fc static" },
+      h("div", { class: "big" }, it.d[0]),
+      h("div", { class: "rd", style: "margin-top:12px" }, it.d[1]),
+      h("div", { class: "mn" }, it.d[2]),
+    );
+  const kanji = it.type === "kanji";
+  return h(
+    "div",
+    { class: "fc static" },
+    h("div", { class: "big" + (!kanji && it.d[0].length > 4 ? " sm" : "") }, it.d[0]),
+    kanji
+      ? [
+          h("div", { class: "mn", style: "margin-top:14px" }, it.d[1]),
+          it.d[2] ? h("div", { class: "sub" }, "on: " + it.d[2]) : null,
+          it.d[3] ? h("div", { class: "sub" }, "kun: " + it.d[3]) : null,
+          kanjiWords(it.d[0]),
+        ]
+      : [
+          it.d[1] !== it.d[0] ? h("div", { class: "rd", style: "margin-top:12px" }, it.d[1]) : null,
+          h("div", { class: "mn" }, it.d[2]),
+          kanjiChips(it.d),
+          sentenceBlock(it),
+        ],
+  );
+}
+
 function session(queue, title) {
   const sets = [];
   for (let i = 0; i < queue.length; i += SET) sets.push(queue.slice(i, i + SET));
@@ -1482,36 +1800,6 @@ function session(queue, title) {
       h("div", { class: "count" }, sub() + " · " + right),
     );
 
-  function details(it) {
-    if (it.type === "kana")
-      return h(
-        "div",
-        { class: "fc static" },
-        h("div", { class: "big" }, it.d[0]),
-        h("div", { class: "rd", style: "margin-top:12px" }, it.d[1]),
-        h("div", { class: "mn" }, it.d[2]),
-      );
-    const kanji = it.type === "kanji";
-    return h(
-      "div",
-      { class: "fc static" },
-      h("div", { class: "big" + (!kanji && it.d[0].length > 4 ? " sm" : "") }, it.d[0]),
-      kanji
-        ? [
-            h("div", { class: "mn", style: "margin-top:14px" }, it.d[1]),
-            it.d[2] ? h("div", { class: "sub" }, "on: " + it.d[2]) : null,
-            it.d[3] ? h("div", { class: "sub" }, "kun: " + it.d[3]) : null,
-            kanjiWords(it.d[0]),
-          ]
-        : [
-            it.d[1] !== it.d[0] ? h("div", { class: "rd", style: "margin-top:12px" }, it.d[1]) : null,
-            h("div", { class: "mn" }, it.d[2]),
-            kanjiChips(it.d),
-            sentenceBlock(it),
-          ],
-    );
-  }
-
   function showLearn() {
     st = { stage: "learn" };
     const it = item(learn[li]),
@@ -1548,6 +1836,27 @@ function session(queue, title) {
             },
           },
           last ? "Start quiz" : "Next",
+        ),
+      ),
+      h(
+        "div",
+        { class: "under" },
+        h(
+          "button",
+          {
+            class: "idk",
+            title: "Counts it as learned and brings it back for review in a week",
+            onclick: () => {
+              /* already known: count it as learned now (first review in a week); it's still quizzed once in this set */
+              S.cards[learn[li]] = { b: 3, d: today() + 7 };
+              save();
+              learn.splice(li, 1);
+              if (!learn.length) return nextQ();
+              if (li >= learn.length) li = learn.length - 1;
+              showLearn();
+            },
+          },
+          "I already know this",
         ),
       ),
     );
@@ -1804,5 +2113,6 @@ document.addEventListener("keydown", (e) => {
   if (session.keys && document.querySelector(".count")) session.keys(e);
 });
 
+applyTheme();
 home();
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
