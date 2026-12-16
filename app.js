@@ -547,10 +547,6 @@ function helpPanel() {
       ),
       li("Review due cards", "collects everything that's ready to be reviewed, from any block."),
       li(
-        "Audio.",
-        "Tap 🔊 on a card to hear it, using your phone's built-in Japanese voice (nothing is downloaded). Words are read from their kana reading. Voice quality depends on your device. If no Japanese voice is installed, the buttons stay hidden.",
-      ),
-      li(
         "Shuffle and Random mix.",
         "Shuffle study order introduces new items in random order. Random mix quizzes you on 10 or 20 items drawn from the whole view. Answering correctly early doesn't move an item up the schedule, so practice never inflates what counts as learned.",
       ),
@@ -813,22 +809,6 @@ function home() {
         }),
         " Shuffle study order",
       ),
-      audioOk()
-        ? h(
-            "label",
-            { class: "note rdset", title: "Speak each new word or kana when it's introduced" },
-            h("input", {
-              type: "checkbox",
-              checked: S.ui.snd ? "" : null,
-              onchange: (e) => {
-                S.ui.snd = e.target.checked;
-                save();
-                if (S.ui.snd) speak("おんせい");
-              },
-            }),
-            " Auto-play audio on new items",
-          )
-        : null,
     ),
     nudge
       ? h(
@@ -921,58 +901,6 @@ function shortMeaning(it) {
   return out.length > 44 ? out.slice(0, 41) + "…" : out;
 }
 const KRX = /[\u3400-\u9fff々]/g;
-/* ---- audio: the phone's built-in Japanese voice (no files, works offline if the voice is installed) ---- */
-const TTS = "speechSynthesis" in window && "SpeechSynthesisUtterance" in window;
-let jaVoice = null;
-function loadVoices() {
-  if (!TTS) return;
-  const vs = speechSynthesis.getVoices() || [];
-  jaVoice = vs.find((v) => /^ja[-_]?JP$/i.test(v.lang)) || vs.find((v) => /^ja/i.test(v.lang)) || null;
-}
-if (TTS) {
-  loadVoices();
-  if (speechSynthesis.addEventListener) speechSynthesis.addEventListener("voiceschanged", loadVoices);
-}
-/* Some browsers list no voices until first use, so only hide audio when voices ARE listed and none is Japanese. */
-function audioOk() {
-  return TTS && (speechSynthesis.getVoices().length === 0 || !!jaVoice);
-}
-function speakText(it) {
-  if (it.type === "kana") return it.d[0];
-  if (it.type === "vocab") return it.d[1] || it.d[0];
-  const kun = (it.d[3] || "").split("、")[0].replace(/-/g, "").split(".")[0];
-  return kun || (it.d[2] || "").split("、")[0] || it.d[0];
-}
-function speak(text) {
-  if (!audioOk() || !text) return;
-  try {
-    speechSynthesis.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "ja-JP";
-    if (jaVoice) u.voice = jaVoice;
-    u.rate = 0.85;
-    speechSynthesis.speak(u);
-  } catch (e) {}
-}
-function spkBtn(it) {
-  return audioOk()
-    ? h(
-        "button",
-        {
-          class: "spk",
-          type: "button",
-          title: "Hear it",
-          "aria-label": "Hear pronunciation",
-          onclick: (e) => {
-            e.stopPropagation();
-            speak(speakText(it));
-          },
-        },
-        "🔊",
-      )
-    : null;
-}
-
 function needsReading(d) {
   if (d[1] === d[0]) return false;
   const ks = d[0].match(KRX);
@@ -1085,7 +1013,6 @@ function session(queue, title) {
       return h(
         "div",
         { class: "fc static" },
-        spkBtn(it),
         h("div", { class: "big" }, it.d[0]),
         h("div", { class: "rd", style: "margin-top:12px" }, it.d[1]),
         h("div", { class: "mn" }, it.d[2]),
@@ -1094,7 +1021,6 @@ function session(queue, title) {
     return h(
       "div",
       { class: "fc static" },
-      spkBtn(it),
       h("div", { class: "big" + (!kanji && it.d[0].length > 4 ? " sm" : "") }, it.d[0]),
       kanji
         ? [
@@ -1113,7 +1039,6 @@ function session(queue, title) {
     st = { stage: "learn" };
     const it = item(learn[li]),
       last = li === learn.length - 1;
-    if (S.ui.snd) setTimeout(() => st && st.stage === "learn" && speak(speakText(it)), 150);
     mount(
       head("learn " + (li + 1) + "/" + learn.length),
       h("div", { class: "newtag" }, "New " + { kanji: "kanji", kana: "kana", vocab: "word" }[it.type]),
@@ -1179,7 +1104,6 @@ function session(queue, title) {
       ? h(
           "div",
           { class: "fc static short" },
-          spkBtn(it),
           h("div", { class: "tag" }, it.type === "kana" ? "What sound is this?" : "What does this mean?"),
           h("div", { class: "big" + (!kanji && it.d[0].length > 4 ? " sm" : "") }, it.d[0]),
           showQ ? h("div", { class: "rd", style: "margin-top:6px" }, it.d[1]) : null,
@@ -1288,11 +1212,6 @@ function session(queue, title) {
   }
   session.keys = (e) => {
     if (!st) return;
-    if ((e.key === "s" || e.key === "S") && !e.metaKey && !e.ctrlKey && !e.altKey) {
-      const k = st.stage === "learn" ? learn[li] : st.stage === "result" || (st.stage === "quiz" && st.dir === "fwd") ? st.k : null;
-      if (k) speak(speakText(item(k)));
-      return;
-    }
     if (st.stage === "quiz" && /^[1-4]$/.test(e.key) && st.ch.opts[+e.key - 1] !== undefined)
       pick(st.ch.opts[+e.key - 1].t);
     else if (e.key === "Enter" || e.key === " ") {

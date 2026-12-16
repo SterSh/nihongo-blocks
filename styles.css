@@ -418,7 +418,6 @@ h1 {
   color: var(--mute);
 }
 .fc.static {
-  position: relative;
   cursor: default;
   min-height: 240px;
   margin-top: 14px;
@@ -558,21 +557,4 @@ footer a {
   text-decoration: underline;
   text-decoration-thickness: 2px;
   text-underline-offset: 6px;
-}
-
-.spk {
-  position: absolute;
-  top: 8px;
-  right: 8px;
-  width: 44px;
-  height: 44px;
-  border-radius: 50%;
-  border: 1px solid var(--line);
-  background: var(--bg, #fff);
-  font-size: 20px;
-  line-height: 1;
-  cursor: pointer;
-}
-.spk:active {
-  transform: scale(0.94);
 }
