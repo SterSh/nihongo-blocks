@@ -619,6 +619,10 @@ function helpPanel() {
       ),
       li("Review due cards", "collects everything that's ready to be reviewed, from any block."),
       li(
+        "Kanji and word links.",
+        "A word's card shows each kanji in it: a ✓ means you've learned that kanji, solid means you're learning it, and faded means you haven't started it. A kanji's card lists a few words that use it, easiest first.",
+      ),
+      li(
         "Typed answers.",
         "Once you've learned an item, about one question in three asks you to type the answer instead of picking it. Type in romaji (it's turned into kana for you) or use a Japanese keyboard. Words with kanji ask for the reading, kana ask for the romaji sound, and kanji accept any on or kun reading. Tap \"Use choices instead\" to switch a question to multiple choice, or turn the option off on Home.",
       ),
@@ -1028,6 +1032,59 @@ function needsReading(d) {
   if (S.ui.rd === "always") return true;
   return ks.some((c) => !mastered(S.cards["k|" + c]));
 }
+/* ---- kanji <-> vocab links ---- */
+let KW = null; /* kanji character -> vocab keys that contain it, easiest (N5) first, then shorter words */
+function wordsWith(ch) {
+  if (!KW) {
+    KW = {};
+    const L = { N5: 0, N4: 1, N3: 2, N2: 3, N1: 4 };
+    Object.keys(ITEMS)
+      .filter((k) => ITEMS[k].type === "vocab")
+      .sort((a, b) => L[ITEMS[a].lvl] - L[ITEMS[b].lvl] || ITEMS[a].d[0].length - ITEMS[b].d[0].length)
+      .forEach((k) => {
+        for (const c of new Set(ITEMS[k].d[0].match(KRX) || [])) (KW[c] = KW[c] || []).push(k);
+      });
+  }
+  return KW[ch] || [];
+}
+/* the kanji inside a vocab word, marked by how well you know each one */
+function kanjiChips(d) {
+  const chars = [...new Set(d[0].match(KRX) || [])];
+  if (!chars.length) return null;
+  const chip = (c) => {
+    const card = S.cards["k|" + c],
+      has = !!ITEMS["k|" + c];
+    const st = !has ? "na" : mastered(card) ? "on" : card ? "mid" : "new";
+    const label = { on: "learned", mid: "learning", new: "not started", na: "not in the kanji lists" }[st];
+    return h("span", { class: "kl " + st, title: c + ": " + label }, c, st === "on" ? h("sup", null, "✓") : null);
+  };
+  return h(
+    "div",
+    { class: "kjl" },
+    h("div", { class: "kjh" }, "Kanji in this word"),
+    h("div", { class: "kjr" }, chars.map(chip)),
+  );
+}
+function kanjiWords(ch) {
+  const ks = wordsWith(ch).slice(0, 4);
+  if (!ks.length) return null;
+  return h(
+    "div",
+    { class: "kwl" },
+    h("div", { class: "kjh" }, "Words with this kanji"),
+    ks.map((k) => {
+      const w = ITEMS[k];
+      return h(
+        "div",
+        { class: "kw" },
+        h("b", null, w.d[0]),
+        w.d[1] !== w.d[0] ? h("span", { class: "kwr" }, w.d[1]) : null,
+        h("span", { class: "kwm" }, shortMeaning(w)),
+        h("small", null, w.lvl),
+      );
+    }),
+  );
+}
 const hasRd = (d) => d[1] !== d[0] && !!d[0].match(KRX);
 const POOLS = {};
 function poolFor(type, pos, lvl) {
@@ -1370,10 +1427,12 @@ function session(queue, title) {
             h("div", { class: "mn", style: "margin-top:14px" }, it.d[1]),
             it.d[2] ? h("div", { class: "sub" }, "on: " + it.d[2]) : null,
             it.d[3] ? h("div", { class: "sub" }, "kun: " + it.d[3]) : null,
+            kanjiWords(it.d[0]),
           ]
         : [
             it.d[1] !== it.d[0] ? h("div", { class: "rd", style: "margin-top:12px" }, it.d[1]) : null,
             h("div", { class: "mn" }, it.d[2]),
+            kanjiChips(it.d),
           ],
     );
   }

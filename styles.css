@@ -642,3 +642,70 @@ footer a {
 .tform .btn {
   width: 100%;
 }
+
+.kjl,
+.kwl {
+  margin-top: 14px;
+  width: 100%;
+  font-size: 13px;
+  color: var(--mute);
+}
+.kjh {
+  font-size: 12px;
+  margin-bottom: 6px;
+}
+.kjr {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 6px;
+}
+.kl {
+  display: inline-block;
+  min-width: 34px;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  font-size: 20px;
+  line-height: 1.2;
+  color: var(--ink);
+  opacity: 0.55;
+}
+.kl.mid {
+  opacity: 1;
+  border-color: var(--ink);
+}
+.kl.on {
+  opacity: 1;
+  color: var(--good);
+  border-color: var(--good);
+}
+.kl.na {
+  opacity: 0.4;
+  border-style: dashed;
+}
+.kl sup {
+  font-size: 11px;
+  margin-left: 2px;
+}
+.kw {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 3px 0;
+  color: var(--ink);
+}
+.kw b {
+  font-size: 17px;
+  font-weight: 500;
+}
+.kwr,
+.kwm {
+  color: var(--mute);
+}
+.kw small {
+  font-size: 11px;
+  color: var(--mute);
+}
