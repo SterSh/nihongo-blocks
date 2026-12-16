@@ -938,7 +938,17 @@ footer a {
 }
 
 /* settings pop-up */
-.gear { font-size: 15px; }
+.qm.gear {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.gearsvg {
+  display: flex;
+}
+.gearsvg svg {
+  display: block;
+}
 .noscroll { overflow: hidden; }
 .sheetwrap {
   position: fixed;
