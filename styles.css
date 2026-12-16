@@ -709,3 +709,57 @@ footer a {
   font-size: 11px;
   color: var(--mute);
 }
+
+.sent {
+  margin-top: 14px;
+  width: 100%;
+  font-size: 14px;
+  color: var(--mute);
+}
+.sj {
+  font-size: 18px;
+  line-height: 1.9;
+  color: var(--ink);
+  text-align: center;
+}
+.sj rt {
+  font-size: 9px;
+  color: var(--mute);
+}
+.sent:not(.rt-on) rt {
+  display: none;
+}
+.hl {
+  background: color-mix(in srgb, var(--good) 20%, transparent);
+  border-radius: 4px;
+}
+.se {
+  display: none;
+  margin-top: 4px;
+  color: var(--ink);
+}
+.sent.se-on .se {
+  display: block;
+}
+.sbr {
+  display: flex;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.sb {
+  font: inherit;
+  font-size: 12px;
+  padding: 5px 10px;
+  color: var(--mute);
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  cursor: pointer;
+}
+.sat {
+  display: block;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--mute);
+}

@@ -1,10 +1,12 @@
-const CACHE = "nihongo-blocks-v25";
+const CACHE = "nihongo-blocks-v26";
 const FILES = [
   "./",
   "index.html",
   "styles.css",
   "app.js",
-  "data.js", "kana.js",
+  "data.js",
+  "kana.js",
+  "sentences.js",
   "manifest.json",
   "icon.svg",
   "icon-192.png",

@@ -619,6 +619,10 @@ function helpPanel() {
       ),
       li("Review due cards", "collects everything that's ready to be reviewed, from any block."),
       li(
+        "Example sentences.",
+        "Most words show a real example sentence on their card, with the word highlighted. Tap Show reading for furigana or Show translation for the English (the reading shows automatically if you tick Always show readings). Sentences come from Tatoeba; tap the small credit to see the original and its author.",
+      ),
+      li(
         "Kanji and word links.",
         "A word's card shows each kanji in it: a ✓ means you've learned that kanji, solid means you're learning it, and faded means you haven't started it. A kanji's card lists a few words that use it, easiest first.",
       ),
@@ -964,7 +968,7 @@ function home() {
     h(
       "footer",
       null,
-      "Kanji data: KANJIDIC via kanji-data (CC BY-SA). Vocab: Tanos JLPT lists via jlpt-word-list (CC BY). Word types: JMdict (CC BY-SA). Progress is stored on this device only.",
+      "Kanji data: KANJIDIC via kanji-data (CC BY-SA). Vocab: Tanos JLPT lists via jlpt-word-list (CC BY). Word types: JMdict (CC BY-SA). Example sentences: Tatoeba (CC BY 2.0 FR). Progress is stored on this device only.",
     ),
   );
 }
@@ -1064,6 +1068,76 @@ function kanjiChips(d) {
     h("div", { class: "kjh" }, "Kanji in this word"),
     h("div", { class: "kjr" }, chars.map(chip)),
   );
+}
+/* ---- example sentences (Tatoeba, CC BY 2.0 FR). Built by tools/build_sentences.py into sentences.js ---- */
+const sentOf = (it) => (it.type === "vocab" && window.SENT ? window.SENT[keyOf("vocab", it.d)] : null);
+function rubyNodes(markup, hs, hl) {
+  /* markup uses [kanji|reading] for furigana; hs/hl mark the target word (offsets into the plain text) */
+  const out = [];
+  let pos = 0,
+    last = 0,
+    m;
+  const RX = /\[([^\]|]+)((?:\|[^\]|]*)*)\]/g;
+  const inHl = (a, b) => hs != null && a < hs + hl && b > hs;
+  const text = (t) => {
+    /* plain text, split so the part inside the highlighted range is wrapped */
+    let a = pos;
+    for (const ch of t) {
+      const on = inHl(a, a + 1);
+      const prev = out[out.length - 1];
+      if (typeof prev === "object" && prev && prev.__t === on) prev.s += ch;
+      else out.push({ __t: on, s: ch });
+      a++;
+    }
+    pos += [...t].length;
+  };
+  while ((m = RX.exec(markup))) {
+    if (m.index > last) text(markup.slice(last, m.index));
+    const base = m[1],
+      rd = m[2].split("|").filter(Boolean).join("");
+    out.push(h("ruby", { class: inHl(pos, pos + [...base].length) ? "hl" : null }, base, h("rt", null, rd)));
+    pos += [...base].length;
+    last = RX.lastIndex;
+  }
+  if (last < markup.length) text(markup.slice(last));
+  return out.map((n) => (n && n.__t !== undefined ? (n.__t ? h("span", { class: "hl" }, n.s) : n.s) : n));
+}
+function sentenceBlock(it) {
+  const r = sentOf(it);
+  if (!r) return null;
+  const box = h("div", { class: "sent" + (S.ui.rd === "always" ? " rt-on" : "") });
+  const tog = (cls, label, on) => {
+    const b = h(
+      "button",
+      {
+        class: "sb",
+        type: "button",
+        onclick: () => {
+          const now = box.classList.toggle(cls);
+          b.textContent = now ? on : label;
+        },
+      },
+      box.classList.contains(cls) ? on : label,
+    );
+    return b;
+  };
+  box.append(
+    h("div", { class: "kjh" }, "Example sentence"),
+    h("div", { class: "sj" }, rubyNodes(r[0], r.length > 3 ? r[3] : null, r[4])),
+    h("div", { class: "se" }, r[1]),
+    h(
+      "div",
+      { class: "sbr" },
+      tog("rt-on", "Show reading", "Hide reading"),
+      tog("se-on", "Show translation", "Hide translation"),
+    ),
+    h(
+      "a",
+      { class: "sat", href: "https://tatoeba.org/sentences/show/" + r[2], target: "_blank", rel: "noopener" },
+      "Tatoeba #" + r[2] + " · CC BY 2.0 FR",
+    ),
+  );
+  return box;
 }
 function kanjiWords(ch) {
   const ks = wordsWith(ch).slice(0, 4);
@@ -1433,6 +1507,7 @@ function session(queue, title) {
             it.d[1] !== it.d[0] ? h("div", { class: "rd", style: "margin-top:12px" }, it.d[1]) : null,
             h("div", { class: "mn" }, it.d[2]),
             kanjiChips(it.d),
+            sentenceBlock(it),
           ],
     );
   }
