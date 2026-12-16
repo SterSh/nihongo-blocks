@@ -602,3 +602,43 @@ footer a {
   color: var(--bad);
   margin: 0 2px 8px;
 }
+
+.tform {
+  margin-top: 12px;
+}
+.tin {
+  width: 100%;
+  font: inherit;
+  font-size: 20px;
+  text-align: center;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--ink);
+}
+.tin:focus {
+  outline: 2px solid var(--accent, var(--ink));
+  outline-offset: 1px;
+}
+.tprev {
+  min-height: 30px;
+  margin: 8px 0 10px;
+  text-align: center;
+  font-size: 22px;
+  color: var(--mute);
+}
+.tres {
+  margin: 12px 0 0;
+  text-align: center;
+  font-size: 15px;
+}
+.tres.ok {
+  color: var(--good);
+}
+.tres.bad {
+  color: var(--bad);
+}
+.tform .btn {
+  width: 100%;
+}

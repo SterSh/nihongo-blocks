@@ -619,6 +619,10 @@ function helpPanel() {
       ),
       li("Review due cards", "collects everything that's ready to be reviewed, from any block."),
       li(
+        "Typed answers.",
+        "Once you've learned an item, about one question in three asks you to type the answer instead of picking it. Type in romaji (it's turned into kana for you) or use a Japanese keyboard. Words with kanji ask for the reading, kana ask for the romaji sound, and kanji accept any on or kun reading. Tap \"Use choices instead\" to switch a question to multiple choice, or turn the option off on Home.",
+      ),
+      li(
         "Trouble words.",
         "Shows up once you've missed the same item twice without learning it yet. It collects up to 20 of your most-missed and clears each one automatically once you've learned it.",
       ),
@@ -905,6 +909,19 @@ function home() {
         }),
         " Shuffle study order",
       ),
+      h(
+        "label",
+        { class: "note rdset", title: "Sometimes type the answer for items you've learned (romaji works)" },
+        h("input", {
+          type: "checkbox",
+          checked: S.ui.typed !== false ? "" : null,
+          onchange: (e) => {
+            S.ui.typed = e.target.checked;
+            save();
+          },
+        }),
+        " Typed answers for learned items",
+      ),
     ),
     nudge
       ? h(
@@ -1051,6 +1068,209 @@ function lookalikes(it) {
     .map((c) => pre + c)
     .filter((k) => ITEMS[k]);
 }
+/* ---- typed answers: romaji (or kana) in, compared as kana ---- */
+const R2K = (() => {
+  const t = {};
+  const add = (k, ...romaji) => romaji.forEach((r) => (t[r] = k));
+  const V = ["a", "i", "u", "e", "o"];
+  const rows = {
+    "": "あいうえお",
+    k: "かきくけこ",
+    g: "がぎぐげご",
+    s: "さしすせそ",
+    z: "ざじずぜぞ",
+    t: "たちつてと",
+    d: "だぢづでど",
+    n: "なにぬねの",
+    h: "はひふへほ",
+    b: "ばびぶべぼ",
+    p: "ぱぴぷぺぽ",
+    m: "まみむめも",
+    r: "らりるれろ",
+  };
+  for (const c in rows) V.forEach((v, i) => add(rows[c][i], c + v));
+  add("し", "shi", "si");
+  add("ち", "chi", "ti", "cchi");
+  add("つ", "tsu", "tu");
+  add("ふ", "fu", "hu");
+  add("じ", "ji", "zi");
+  add("ぢ", "di");
+  add("づ", "du");
+  add("や", "ya");
+  add("ゆ", "yu");
+  add("よ", "yo");
+  add("わ", "wa");
+  add("を", "wo");
+  add("ん", "n'", "nn", "xn");
+  add("ゔ", "vu");
+  add("ぁ", "xa", "la");
+  add("ぃ", "xi", "li");
+  add("ぅ", "xu", "lu");
+  add("ぇ", "xe", "le");
+  add("ぉ", "xo", "lo");
+  add("ゃ", "xya", "lya");
+  add("ゅ", "xyu", "lyu");
+  add("ょ", "xyo", "lyo");
+  add("っ", "xtu", "xtsu", "ltu", "ltsu");
+  const combo = (c, ya, yu, yo, ...alt) => {
+    const [a, u, o] = [ya, yu, yo];
+    add(a, c + "ya");
+    add(u, c + "yu");
+    add(o, c + "yo");
+  };
+  combo("k", "きゃ", "きゅ", "きょ");
+  combo("g", "ぎゃ", "ぎゅ", "ぎょ");
+  combo("n", "にゃ", "にゅ", "にょ");
+  combo("h", "ひゃ", "ひゅ", "ひょ");
+  combo("b", "びゃ", "びゅ", "びょ");
+  combo("p", "ぴゃ", "ぴゅ", "ぴょ");
+  combo("m", "みゃ", "みゅ", "みょ");
+  combo("r", "りゃ", "りゅ", "りょ");
+  add("しゃ", "sha", "sya");
+  add("しゅ", "shu", "syu");
+  add("しょ", "sho", "syo");
+  add("ちゃ", "cha", "tya", "cya");
+  add("ちゅ", "chu", "tyu", "cyu");
+  add("ちょ", "cho", "tyo", "cyo");
+  add("じゃ", "ja", "jya", "zya");
+  add("じゅ", "ju", "jyu", "zyu");
+  add("じょ", "jo", "jyo", "zyo");
+  add("ぢゃ", "dya");
+  add("ぢゅ", "dyu");
+  add("ぢょ", "dyo");
+  add("ふぁ", "fa");
+  add("ふぃ", "fi");
+  add("ふぇ", "fe");
+  add("ふぉ", "fo");
+  add("てぃ", "thi");
+  add("でぃ", "dhi");
+  return t;
+})();
+const R_VOWEL = /[aiueo]/;
+/* final=false keeps a trailing "n" or half-typed syllable as typed (for the live preview) */
+function toKana(src, final) {
+  const s = src.toLowerCase().replace(/\s+/g, "");
+  let out = "",
+    i = 0;
+  while (i < s.length) {
+    const c = s[i];
+    if (c === "-" || c === "ー") {
+      out += "ー";
+      i++;
+      continue;
+    }
+    if (!/[a-z']/.test(c)) {
+      out += c;
+      i++;
+      continue;
+    }
+    if (c === "t" && s.substr(i + 1, 2) === "ch") {
+      out += "っ";
+      i++;
+      continue;
+    }
+    if (c !== "n" && c !== "'" && !R_VOWEL.test(c) && s[i + 1] === c) {
+      out += "っ";
+      i++;
+      continue;
+    }
+    if (c === "n") {
+      const nx = s[i + 1];
+      if (nx === undefined) {
+        out += final ? "ん" : "n";
+        i++;
+        continue;
+      }
+      if (nx === "'") {
+        out += "ん";
+        i += 2;
+        continue;
+      }
+      if (nx === "n") {
+        /* "onna" = おんな (n + na); a lone "nn" (or "nn" before a consonant) = ん */
+        const nn = s[i + 2];
+        out += "ん";
+        i += nn !== undefined && (R_VOWEL.test(nn) || nn === "y") ? 1 : 2;
+        continue;
+      }
+      if (!R_VOWEL.test(nx) && nx !== "y") {
+        out += "ん";
+        i++;
+        continue;
+      }
+    }
+    let hit = null;
+    for (let len = 4; len >= 1; len--) {
+      const piece = s.substr(i, len);
+      if (piece.length === len && R2K[piece]) {
+        hit = [R2K[piece], len];
+        break;
+      }
+    }
+    if (hit) {
+      out += hit[0];
+      i += hit[1];
+    } else {
+      out += c;
+      i++;
+    }
+  }
+  return out;
+}
+const VOW_OF = (() => {
+  const m = {};
+  const set = (v, chars) => [...chars].forEach((c) => (m[c] = v));
+  set("あ", "あかさたなはまやらわがざだばぱぁゃゎ");
+  set("い", "いきしちにひみりぎじぢびぴぃ");
+  set("う", "うくすつぬふむゆるぐずづぶぷぅゅゔ");
+  set("え", "えけせてねへめれげぜでべぺぇ");
+  set("お", "おこそとのほもよろをごぞどぼぽぉょ");
+  return m;
+})();
+/* compare in one form: hiragana, long-vowel mark expanded (アパート == あぱあと), no spaces or dots */
+function normKana(s) {
+  s = String(s)
+    .normalize("NFKC")
+    .replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60))
+    .replace(/[\s・.\-]/g, (c) => (c === "-" ? "ー" : ""))
+    .replace(/ぢ/g, "じ") /* ぢ/づ sound the same as じ/ず, so either spelling is accepted */
+    .replace(/づ/g, "ず");
+  let out = "";
+  for (const c of s) out += c === "ー" && out && VOW_OF[out[out.length - 1]] ? VOW_OF[out[out.length - 1]] : c;
+  return out;
+}
+const PURE_KANA = /^[ぁ-んァ-ヶー]+$/;
+/* Build a typed-answer spec for an item, or null when it doesn't suit typing (then it stays multiple choice). */
+function typedSpec(it) {
+  if (it.type === "kana") {
+    const toks = it.d[1].replace(/[()]/g, " ").split(/\s+/).filter(Boolean);
+    const ok = new Set([normKana(it.d[0])]);
+    toks.forEach((t) => ok.add(normKana(toKana(t, true))));
+    return { kind: "kana", ok, tag: "Type the sound in romaji", romaji: true };
+  }
+  if (it.type === "kanji") {
+    const ok = new Set();
+    (it.d[2] + "、" + it.d[3]).split("、").forEach((r) => {
+      r = r.trim().replace(/-/g, "");
+      if (!r) return;
+      ok.add(normKana(r.replace(/\./g, "")));
+      if (r.includes(".")) ok.add(normKana(r.split(".")[0]));
+    });
+    return ok.size ? { kind: "kanji", ok, tag: "Type a reading (on or kun)" } : null;
+  }
+  const [w, r] = it.d;
+  if (w !== r) {
+    if (!PURE_KANA.test(r)) return null;
+    return { kind: "reading", ok: new Set([normKana(r)]), tag: "Type the reading" };
+  }
+  if (!PURE_KANA.test(w)) return null;
+  return { kind: "word", ok: new Set([normKana(w)]), tag: "Type this word in kana" };
+}
+function checkTyped(spec, raw) {
+  const t = normKana(toKana(raw, true));
+  return spec.ok.has(t);
+}
+
 function makeChoices(k, dir) {
   const it = item(k),
     pos = it.type === "vocab" ? it.d[3] : "";
@@ -1210,10 +1430,97 @@ function session(queue, title) {
       picked: null,
       ch: makeChoices(k, c && c.b >= 2 ? "rev" : "fwd"),
     };
+    /* learned items (box 3+) sometimes ask you to type the answer instead of picking it */
+    if (S.ui.typed !== false && c && c.b >= 3 && Math.random() < 1 / 3) st.typed = typedSpec(item(k));
     drawQ();
   }
 
+  function drawTyped() {
+    const it = item(st.k),
+      sp = st.typed,
+      done = st.stage === "result";
+    const kanji = it.type === "kanji";
+    const prompt = h(
+      "div",
+      { class: "fc static short" },
+      h("div", { class: "tag" }, sp.tag),
+      sp.kind === "word"
+        ? h("div", { class: "mn" }, shortMeaning(it))
+        : [
+            h("div", { class: "big" + (!kanji && it.type !== "kana" && it.d[0].length > 4 ? " sm" : "") }, it.d[0]),
+            sp.kind === "reading" || kanji ? h("div", { class: "mn", style: "margin-top:8px" }, shortMeaning(it)) : null,
+          ],
+    );
+    if (done) {
+      mount(
+        head("quiz " + Math.min(answered + 1, setSize) + "/" + setSize),
+        prompt,
+        h(
+          "div",
+          { class: "tres " + (st.ok ? "ok" : "bad") },
+          st.ok ? "Correct" : st.picked == null ? "No answer" : "You typed: " + st.picked,
+        ),
+        st.ok ? null : [details(it), h("div", { class: "acts" }, h("button", { class: "yes", onclick: nextAfter }, "Continue"))],
+      );
+      return;
+    }
+    const prev = h("div", { class: "tprev" }, "\u00a0");
+    const inp = h("input", {
+      class: "tin",
+      type: "text",
+      autocomplete: "off",
+      autocapitalize: "off",
+      autocorrect: "off",
+      spellcheck: "false",
+      enterkeyhint: "go",
+      "aria-label": sp.tag,
+      placeholder: sp.romaji ? "e.g. ka" : "romaji or kana",
+    });
+    inp.addEventListener("input", () => {
+      const v = inp.value.trim();
+      prev.textContent = !sp.romaji && /[a-zA-Z]/.test(v) ? toKana(v, false) : "\u00a0";
+    });
+    const form = h(
+      "form",
+      {
+        class: "tform",
+        onsubmit: (e) => {
+          e.preventDefault();
+          const v = inp.value.trim();
+          if (!v) return;
+          pick(v, checkTyped(sp, v));
+        },
+      },
+      inp,
+      prev,
+      h("button", { class: "btn", type: "submit" }, "Check"),
+    );
+    mount(
+      head("quiz " + Math.min(answered + 1, setSize) + "/" + setSize),
+      prompt,
+      form,
+      h(
+        "div",
+        { class: "under" },
+        h(
+          "button",
+          {
+            class: "idk",
+            onclick: () => {
+              st.typed = null;
+              drawQ();
+            },
+          },
+          "Use choices instead",
+        ),
+        h("button", { class: "idk", onclick: () => pick(null) }, "Don't know"),
+      ),
+    );
+    inp.focus();
+  }
+
   function drawQ() {
+    if (st.typed) return drawTyped();
     const it = item(st.k),
       kanji = it.type === "kanji";
     const fwd = st.dir === "fwd",
@@ -1288,10 +1595,10 @@ function session(queue, title) {
     );
   }
 
-  function pick(o) {
+  function pick(o, ok) {
     if (!st || st.stage !== "quiz") return;
     st.picked = o;
-    st.ok = o === st.ch.correct;
+    st.ok = ok != null ? ok : o === st.ch.correct;
     st.stage = "result";
     const k = st.k,
       had = S.cards[k],
@@ -1340,7 +1647,9 @@ function session(queue, title) {
   }
   session.keys = (e) => {
     if (!st) return;
-    if (st.stage === "quiz" && /^[1-4]$/.test(e.key) && st.ch.opts[+e.key - 1] !== undefined)
+    if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+    if (e.repeat) return;
+    if (st.stage === "quiz" && !st.typed && /^[1-4]$/.test(e.key) && st.ch.opts[+e.key - 1] !== undefined)
       pick(st.ch.opts[+e.key - 1].t);
     else if (e.key === "Enter" || e.key === " ") {
       e.preventDefault();
