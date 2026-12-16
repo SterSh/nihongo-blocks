@@ -1020,3 +1020,42 @@ footer a {
   margin-bottom: 12px;
   background: var(--card);
 }
+
+.tile b.tl {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 14px;
+}
+.allblocks {
+  margin-top: 6px;
+}
+.allblocks > summary {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  cursor: pointer;
+  list-style: none;
+  padding: 12px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  margin-bottom: 14px;
+  font-size: 15px;
+}
+.allblocks > summary::-webkit-details-marker {
+  display: none;
+}
+.allblocks > summary span {
+  color: var(--mute);
+  font-size: 13px;
+  margin-left: auto;
+}
+.allblocks > summary::after {
+  content: "\25BE";
+  color: var(--mute);
+  margin-left: 10px;
+}
+.allblocks[open] > summary::after {
+  content: "\25B4";
+}

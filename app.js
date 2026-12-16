@@ -1,4 +1,7 @@
 const BS = 20;
+const TOP_BLOCKS = 6; /* blocks shown up front; the rest go in the All blocks accordion */
+const TOP_NEXT = 3; /* unstarted blocks shown below the ones in progress */
+let allOpen = false;
 const INT = [0, 1, 3, 7, 14, 30];
 const LEVELS = ["N5", "N4", "N3", "N2", "N1"];
 const SKEY = "nihongo-blocks-v3";
@@ -1119,6 +1122,7 @@ function home() {
       ),
     );
   }
+  let mixSec = null;
   if (allKeys.length >= 10) {
     const noun = type === "kanji" ? "kanji" : type === "kana" ? "kana" : "words";
     const mix = h("div", { class: "grid" });
@@ -1134,22 +1138,17 @@ function home() {
           ),
         ),
       );
-    sections.append(
-      h(
-        "div",
-        { class: "sec" },
-        h("div", { class: "sh" }, h("h3", null, "Random mix"), h("span", null, "any " + noun + ", any order")),
-        mix,
-      ),
+    mixSec = h(
+      "div",
+      { class: "sec" },
+      h("div", { class: "sh" }, h("h3", null, "Random mix"), h("span", null, "any " + noun + ", any order")),
+      mix,
     );
   }
+  /* every block (set of BS items) with its progress, in list order */
+  const blocks = [];
   groups.forEach((g) => {
-    let gm = 0;
-    g.keys.forEach((k) => {
-      if (mastered(S.cards[k])) gm++;
-    });
     const nb = Math.ceil(g.keys.length / BS);
-    const grid = h("div", { class: "grid" });
     for (let b = 0; b < nb; b++) {
       const ks = g.keys.slice(b * BS, (b + 1) * BS);
       let bm = 0,
@@ -1161,30 +1160,88 @@ function home() {
           if (mastered(c)) bm++;
         }
       });
-      grid.append(
-        h(
-          "button",
-          { class: "tile", onclick: () => studyBlock(ks, g.name + (nb > 1 ? " " + (b + 1) : "")) },
-          h("b", null, nb > 1 ? "Block " + (b + 1) : "Study"),
-          h("small", null, bm + "/" + ks.length + " learned"),
-          h(
-            "div",
-            { class: "bar" },
-            h("i", { class: "m", style: "width:" + (bm / ks.length) * 100 + "%" }),
-            h("i", { class: "s", style: "width:" + ((bs - bm) / ks.length) * 100 + "%" }),
-          ),
-        ),
-      );
+      blocks.push({ g, b, nb, ks, bm, bs, i: blocks.length });
     }
-    sections.append(
+  });
+  const blockTitle = (o) => o.g.name + (o.nb > 1 ? " " + (o.b + 1) : "");
+  const tile = (o, labeled0) => {
+    const labeled = labeled0 && groups.length > 1; /* a single group's name adds nothing */
+    return h(
+      "button",
+      { class: "tile", onclick: () => studyBlock(o.ks, blockTitle(o)) },
+      h("b", { class: labeled ? "tl" : null }, labeled ? o.g.name : o.nb > 1 ? "Block " + (o.b + 1) : "Study"),
+      h(
+        "small",
+        null,
+        (labeled && o.nb > 1 ? "Block " + (o.b + 1) + " · " : "") + o.bm + "/" + o.ks.length + " learned",
+      ),
       h(
         "div",
-        { class: "sec" },
-        h("div", { class: "sh" }, h("h3", null, g.name), h("span", null, gm + "/" + g.keys.length)),
-        grid,
+        { class: "bar" },
+        h("i", { class: "m", style: "width:" + (o.bm / o.ks.length) * 100 + "%" }),
+        h("i", { class: "s", style: "width:" + ((o.bs - o.bm) / o.ks.length) * 100 + "%" }),
       ),
     );
-  });
+  };
+  const groupedView = () => {
+    const wrap = h("div");
+    groups.forEach((g) => {
+      let gm = 0;
+      g.keys.forEach((k) => {
+        if (mastered(S.cards[k])) gm++;
+      });
+      const grid = h("div", { class: "grid" });
+      blocks.filter((o) => o.g === g).forEach((o) => grid.append(tile(o, false)));
+      wrap.append(
+        h(
+          "div",
+          { class: "sec" },
+          h("div", { class: "sh" }, h("h3", null, g.name), h("span", null, gm + "/" + g.keys.length)),
+          grid,
+        ),
+      );
+    });
+    return wrap;
+  };
+  if (blocks.length <= TOP_BLOCKS) sections.append(...[mixSec, groupedView()].filter(Boolean));
+  else {
+    /* started blocks first (most progress on top, list order breaks ties), then the next unstarted ones;
+       everything else sits in the All blocks accordion */
+    const cont = blocks
+      .filter((o) => o.bs > 0 && o.bm < o.ks.length)
+      .sort((x, y) => y.bs - x.bs || y.bm - x.bm || x.i - y.i)
+      .slice(0, TOP_BLOCKS);
+    const next = blocks.filter((o) => o.bs === 0).slice(0, cont.length ? TOP_NEXT : TOP_BLOCKS);
+    const topSec = (title, note, list) =>
+      list.length
+        ? h(
+            "div",
+            { class: "sec" },
+            h("div", { class: "sh" }, h("h3", null, title), h("span", null, note)),
+            h(
+              "div",
+              { class: "grid" },
+              list.map((o) => tile(o, true)),
+            ),
+          )
+        : null;
+    sections.append(
+      ...[
+        topSec("Continue", "blocks you've started", cont),
+        topSec(cont.length ? "Up next" : "Start here", "next in the list", next),
+      ].filter(Boolean),
+    );
+    if (mixSec) sections.append(mixSec);
+    const det = h(
+      "details",
+      { class: "allblocks" },
+      h("summary", null, "All blocks", h("span", null, blocks.length + " blocks")),
+      groupedView(),
+    );
+    if (allOpen) det.setAttribute("open", "");
+    det.addEventListener("toggle", () => (allOpen = det.open));
+    sections.append(det);
+  }
   if (!groups.length) sections.append(h("div", { class: "stat" }, "No words in this view."));
 
   const sn = streakNow();
