@@ -1,3 +1,4 @@
+const ISSUES_URL = "https://github.com/SterSh/nihongo-blocks/issues";
 const BS = 20;
 const TOP_BLOCKS = 6; /* blocks shown up front; the rest go in the All blocks accordion */
 const TOP_NEXT = 3; /* unstarted blocks shown below the ones in progress */
@@ -666,7 +667,11 @@ function helpPanel() {
       ),
       li(
         "Typed answers.",
-        "Once you've learned an item, about one question in three asks you to type the answer instead of picking it. Type in romaji (it's turned into kana for you) or use a Japanese keyboard. Words with kanji ask for the reading, kana ask for the romaji sound, and kanji accept any on or kun reading. Tap \"Use choices instead\" to switch a question to multiple choice, or turn the option off on Home.",
+        "Once you've learned an item, about one question in three asks you to type the answer instead of picking it. Type in romaji (it's turned into kana for you) or use a Japanese keyboard. Words with kanji ask for the reading, kana ask for the romaji sound, and kanji accept any on or kun reading. Tap \"Use choices instead\" to switch a question to multiple choice, or turn the option off in Settings (the gear).",
+      ),
+      li(
+        "Kana sounds.",
+        "On the Kana tab, tap the big character on a card to hear it (katakana uses the same sounds as hiragana). The sound also plays on a new card and after you answer; you can turn that off in Settings. The sounds are computer-generated (SpeechGen's Asuka voice), not a human recording, so a sound may occasionally be off. They're saved with the app, so they work offline. If one sounds wrong, tell us from Settings, Report a problem.",
       ),
       li(
         "Trouble words.",
@@ -995,6 +1000,19 @@ function openSettings(toBackup) {
         ),
         h(
           "label",
+          { class: "note rdset", title: "Plays the sound when a kana appears on a new card and after you answer" },
+          h("input", {
+            type: "checkbox",
+            checked: S.ui.ksound !== false ? "" : null,
+            onchange: (e) => {
+              S.ui.ksound = e.target.checked;
+              save();
+            },
+          }),
+          " Play kana sounds automatically",
+        ),
+        h(
+          "label",
           { class: "note rdset", title: "Sometimes type the answer for items you've learned (romaji works)" },
           h("input", {
             type: "checkbox",
@@ -1040,6 +1058,13 @@ function openSettings(toBackup) {
       ),
       h("div", { class: "sgh" }, "Backup & data"),
       backupPanel(),
+      h("div", { class: "sgh" }, "Feedback"),
+      h(
+        "div",
+        { class: "note" },
+        h("a", { href: ISSUES_URL, target: "_blank", rel: "noopener" }, "Report a problem or send feedback"),
+        " (opens GitHub). Wrong sound or reading? Tell us the kana or word.",
+      ),
     );
   };
   build();
@@ -1408,7 +1433,7 @@ function home() {
     h(
       "footer",
       null,
-      "Kanji data: KANJIDIC via kanji-data (CC BY-SA). Vocab: Tanos JLPT lists via jlpt-word-list (CC BY). Word types: JMdict (CC BY-SA). Example sentences: Tatoeba (CC BY 2.0 FR). Progress is stored on this device only.",
+      "Kanji data: KANJIDIC via kanji-data (CC BY-SA). Vocab: Tanos JLPT lists via jlpt-word-list (CC BY). Word types: JMdict (CC BY-SA). Example sentences: Tatoeba (CC BY 2.0 FR). Kana sounds are computer-generated (SpeechGen, Asuka voice), not a human recording. Progress is stored on this device only.",
     ),
   );
 }
@@ -1876,13 +1901,57 @@ function makeChoices(k, dir) {
   return { opts: shuffle([...picks, ...picked]), correct };
 }
 
+/* ---- kana sounds: one short native-speaker clip per kana (hiragana and katakana share them) ---- */
+const SOUND_SET = new Set(
+  (self.KANA_SOUNDS || "").split(" ").filter(Boolean),
+); /* kana with a clip in audio/ (audio/manifest.js) */
+const soundFile = (c) => "audio/" + Array.from(c, (x) => x.codePointAt(0).toString(16)).join("-") + ".mp3";
+const soundCache = new Map(); /* kana -> blob URL (fetched once, so playback never needs range requests) */
+let soundEl = null;
+const toHira = (c) => (c >= "\u30a1" && c <= "\u30f6" ? String.fromCharCode(c.charCodeAt(0) - 0x60) : c);
+const soundOf = (it) => {
+  if (it.type !== "kana") return null;
+  const c = Array.from(it.d[0], toHira).join("");
+  return SOUND_SET.has(c) ? c : null;
+};
+async function playSound(c) {
+  try {
+    let url = soundCache.get(c);
+    if (!url) {
+      const r = await fetch(soundFile(c));
+      if (!r.ok) return;
+      url = URL.createObjectURL(await r.blob());
+      soundCache.set(c, url);
+    }
+    /* a fresh element per play: reusing one can go silent after the first clip in some browsers */
+    if (soundEl) soundEl.pause();
+    soundEl = new Audio(url);
+    await soundEl.play();
+  } catch (e) {
+    /* autoplay blocked or offline and not cached: stay silent */
+  }
+}
+const autoSound = () => S.ui.ksound !== false;
+/* the big kana, tappable to hear it; enabled=false keeps it silent (e.g. mid-question, where it would give the answer away) */
+function kanaBig(it, enabled = true) {
+  const c = soundOf(it);
+  if (!c) return h("div", { class: "big" }, it.d[0]);
+  if (!enabled)
+    return h("div", { class: "big bigtap off" }, it.d[0]); /* same height, so nothing jumps when it turns on */
+  return h(
+    "button",
+    { class: "big bigtap", "aria-label": "Hear " + it.d[1], title: "Tap to hear it", onclick: () => playSound(c) },
+    it.d[0],
+  );
+}
+
 const SET = 5;
 function details(it) {
   if (it.type === "kana")
     return h(
       "div",
       { class: "fc static" },
-      h("div", { class: "big" }, it.d[0]),
+      kanaBig(it),
       h("div", { class: "rd", style: "margin-top:12px" }, it.d[1]),
       h("div", { class: "mn" }, it.d[2]),
     );
@@ -2012,6 +2081,7 @@ function session(queue, title) {
         ),
       ),
     );
+    if (autoSound() && soundOf(it)) playSound(soundOf(it));
   }
 
   function nextQ() {
@@ -2042,7 +2112,9 @@ function session(queue, title) {
       sp.kind === "word"
         ? h("div", { class: "mn" }, shortMeaning(it))
         : [
-            h("div", { class: "big" + (!kanji && it.type !== "kana" && it.d[0].length > 4 ? " sm" : "") }, it.d[0]),
+            it.type === "kana"
+              ? kanaBig(it, done)
+              : h("div", { class: "big" + (!kanji && it.d[0].length > 4 ? " sm" : "") }, it.d[0]),
             sp.kind === "reading" || kanji
               ? h("div", { class: "mn", style: "margin-top:8px" }, shortMeaning(it))
               : null,
@@ -2134,7 +2206,9 @@ function session(queue, title) {
           "div",
           { class: "fc static short" },
           h("div", { class: "tag" }, it.type === "kana" ? "What sound is this?" : "What does this mean?"),
-          h("div", { class: "big" + (!kanji && it.d[0].length > 4 ? " sm" : "") }, it.d[0]),
+          it.type === "kana"
+            ? kanaBig(it, done)
+            : h("div", { class: "big" + (!kanji && it.d[0].length > 4 ? " sm" : "") }, it.d[0]),
           showQ ? h("div", { class: "rd", style: "margin-top:6px" }, it.d[1]) : null,
         )
       : h(
@@ -2218,6 +2292,7 @@ function session(queue, title) {
     S.cards[k] = c;
     bumpStreak();
     save();
+    if (autoSound() && soundOf(item(k))) playSound(soundOf(item(k)));
     if (!persistAsked) {
       persistAsked = true;
       askPersist();

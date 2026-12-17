@@ -2,7 +2,10 @@
    Online: every file is fetched fresh (bypassing the browser's HTTP cache) and the copy is saved.
    Offline or slow (over 4 s): the saved copy is used, so the app still opens anywhere.
    CACHE only needs a new number to purge copies of files that were removed. */
-const CACHE = "nihongo-blocks-v27";
+try {
+  importScripts("audio/manifest.js"); /* defines self.KANA_SOUNDS: the clips to keep for offline use */
+} catch (e) {}
+const CACHE = "nihongo-blocks-v28";
 const FILES = [
   "./",
   "index.html",
@@ -15,6 +18,11 @@ const FILES = [
   "icon.svg",
   "icon-192.png",
   "icon-512.png",
+  "audio/manifest.js",
+  ...(self.KANA_SOUNDS || "")
+    .split(" ")
+    .filter(Boolean)
+    .map((c) => "audio/" + Array.from(c, (x) => x.codePointAt(0).toString(16)).join("-") + ".mp3"),
 ];
 const SLOW_MS = 4000;
 

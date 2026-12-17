@@ -1059,3 +1059,24 @@ footer a {
 .allblocks[open] > summary::after {
   content: "\25B4";
 }
+
+button.big.bigtap {
+  display: block;
+  width: 100%;
+  background: none;
+  border: 0;
+  color: inherit;
+  font-family: inherit;
+  padding: 0;
+  cursor: pointer;
+}
+.bigtap::after {
+  content: "\1F50A";
+  display: block;
+  font-size: 15px;
+  margin-top: 4px;
+  opacity: 0.55;
+}
+.bigtap.off::after {
+  visibility: hidden;
+}
