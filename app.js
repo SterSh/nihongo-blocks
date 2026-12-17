@@ -1198,7 +1198,9 @@ function home() {
       h(
         "small",
         null,
-        (labeled && o.nb > 1 ? "Block " + (o.b + 1) + " · " : "") + o.bm + "/" + o.ks.length + " learned",
+        labeled
+          ? (o.nb > 1 ? "Block " + (o.b + 1) + " · " : "") + o.bm + "/" + o.ks.length
+          : o.bm + "/" + o.ks.length + " learned",
       ),
       h(
         "div",

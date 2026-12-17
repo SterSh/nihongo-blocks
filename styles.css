@@ -132,10 +132,11 @@ h1 {
 }
 .grid {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(3, minmax(0, 1fr)); /* minmax(0, ...) lets long tile names shrink instead of widening the page */
   gap: 10px;
 }
 .tile {
+  min-width: 0;
   background: var(--card);
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -1022,10 +1023,14 @@ footer a {
 }
 
 .tile b.tl {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   font-size: 14px;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  min-height: 2.5em; /* two lines for every tile, so they all line up */
+  overflow-wrap: anywhere;
 }
 .allblocks {
   margin-top: 6px;
